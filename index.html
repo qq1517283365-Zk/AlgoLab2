@@ -248,7 +248,7 @@ h1.title{
   color:var(--dc,#fff);
   text-shadow:0 0 16px var(--dg,rgba(56,225,255,.45));
   transform-origin:50% 84%;
-  animation:dgtIdle 5.6s calc(var(--i,0) * .11s) ease-in-out infinite;
+  animation:dgtIdle 4.4s calc(var(--i,0) * .11s) ease-in-out infinite;
 }
 /* 四张卡的相位错开，四条数字才不会像同一根线上的木偶 */
 .stat:nth-child(2) b .dgt{animation-delay:calc(var(--i,0) * .11s - 1.5s)}
@@ -263,7 +263,7 @@ h1.title{
 /* 计数过程压暗，落定后逐字弹一下 —— 错峰用 --i，像一排气泡依次浮起 */
 .stat b.counting .dgt{opacity:.5; filter:saturate(.35)}
 .stat b.settle .dgt{
-  animation:dgtBounce .74s cubic-bezier(.2,1.06,.34,1) calc(var(--i,0) * 58ms) both;
+  animation:dgtBounce .62s cubic-bezier(.2,1.06,.34,1) calc(var(--i,0) * 46ms) both;
 }
 @keyframes dgtBounce{
   0%  {transform:translateY(.1em)   scale(.82); filter:brightness(2.4)}
@@ -273,7 +273,7 @@ h1.title{
   100%{transform:translateY(0) scale(1); filter:brightness(1)}
 }
 .stat:hover b{transform:scale(1.07)}
-.stat:hover b .dgt{animation-duration:1.7s}
+.stat:hover b .dgt{animation-duration:1.35s}
 .stat span{
   font-size:13px; color:var(--fg-mute); letter-spacing:.05em;
   transition:color .3s, letter-spacing .3s;
@@ -374,8 +374,8 @@ h2 .ch{
 }
 .sec-head.in h2 .ch{
   animation:
-    chHop .92s cubic-bezier(.2,1.08,.34,1) calc(var(--i,0) * 46ms) forwards,
-    chBob 2.1s ease-in-out calc(var(--i,0) * .45s + 1.05s) infinite;
+    chHop .8s  cubic-bezier(.2,1.08,.34,1) calc(var(--i,0) * 40ms) forwards,
+    chBob 1.75s ease-in-out calc(var(--i,0) * .42s + .9s) infinite;
 }
 /* 只用 translate + scaleY，不用 rotate：40px 的字一旦旋转就走 GPU 光栅化，
    笔画边缘的亚像素抗锯齿会丢，动画过程中字会发虚。纵向缩放不动基线，字始终清楚。 */
@@ -390,11 +390,12 @@ h2 .ch{
   100% {opacity:1; translate:0 0;      transform:none}
 }
 /* 常驻跳动：入场结束后一直循环，不是「跳一下就停」。
-   每个字错开 .38s，单字有 41% × 2.1s ≈ .86s 在动：
-     · 4 字标题  跨度 1.14s + .86s = 2.00s，空档只剩 .10s（一帧）
-     · 6 字标题  跨度 1.90s + .86s > 周期，两波首尾重叠、完全无缝
+   周期 1.75s、每字错开 .42s，单字有 41% × 1.75s ≈ .72s 在动：
+     · 4 字标题  跨度 1.26s + .72s = 1.98s > 周期，两波叠着走
+     · 6 字标题  跨度 2.10s + .72s 远大于周期，更是完全无缝
    所以看起来是一道一直在走的波浪，不是跳一轮停半天。
-   想改快慢动 2.1s 这个周期，别动关键帧百分比。 */
+   要再快就调小 1.75s 这个周期，但别让「字数 × .42s」掉到周期以下，
+   否则会出现「跳一轮、歇一下」的空档。关键帧百分比不用动。 */
 @keyframes chBob{
   0%   {transform:translateY(0)       scaleY(1)}
   6%   {transform:translateY(-.065em) scaleY(1.028)}
@@ -695,7 +696,9 @@ body.no-scroll{overflow:hidden}
 }
 .copy:hover{color:#ff9ee0; border-color:rgba(244,114,208,.34)}
 .code-body{
-  display:grid; grid-template-columns:auto 1fr;
+  /* minmax(0,1fr)：行号列宽会随位数从 47px 变到 57px（三位数行号），
+     用 1fr 时轨道最小宽度受内容撑开，100 行的那段会多出 5px 横向滚动条 */
+  display:grid; grid-template-columns:auto minmax(0,1fr);
   overflow:auto; max-height:min(700px,68vh);
   /* 字体加粗到 500、行高从 1.9 收到 1.82：
      Consolas 这类系统等宽在 16px 下笔画偏细、行距偏松，深色底上会"发虚"。
@@ -1362,7 +1365,7 @@ footer{
   <div class="sec-head reveal">
     <div class="sec-idx">03 / SOURCE</div>
     <h2>核心代码</h2>
-    <p class="sec-desc">四种算法的核心循环，从 <code style="font-size:14px;color:var(--amber)">algo.c</code> 原样摘出，注释为讲解重写过。点击左侧标签切换，代码区可用鼠标滚轮滚动，右上角一键复制。</p>
+    <p class="sec-desc">按讲解顺序切成 8 段：迷宫生成 → 存图 → 四种算法 → 路径回溯 → 运行框架。代码从 <code style="font-size:14px;color:var(--amber)">maze.c / algo.c / heap.c / containers.c</code> 原样摘出，允许跳行，省略处用 <code style="font-size:14px;color:var(--amber)">/* … */</code> 标出；每段逐行注释说明这行在做什么。点击左侧标签切换，代码区可用滚轮滚动，右上角一键复制。</p>
   </div>
 
   <div class="code-wrap reveal">
@@ -1562,10 +1565,54 @@ footer{
 
 <script id="snippets" type="application/json">
 [
-{"tag": "队列 · 分层扩散", "title": "BFS 广度优先", "file": "algo.c · run_bfs()", "code": "/* BFS：队列驱动，按「步数」一层一层往外扩。\n * 队列先进先出，先出队的一定不比后出队的层数深 ——\n * 所以第一次碰到终点时，手里这条就是步数最少的路径。 */\nstatic void run_bfs(AlCtx *c)\n{\n    AlQueue q;\n    int u, e;\n\n    queue_init(&q, c->n);         /* 容量 = 节点数，每节点最多入队一次 */\n    c->state[c->start] = ST_OPEN;\n    c->dist[c->start]  = 0;\n    queue_push(&q, c->start);\n\n    while (queue_pop(&q, &u)) {\n        if (c->state[u] == ST_CLOSED) { continue; }   /* 旧条目，丢掉 */\n\n        c->state[u] = ST_CLOSED;\n        c->order[u] = c->visited;  /* 扩展序号，渲染层靠它分四档蓝 */\n        c->visited += 1;\n        c->cur      = u;           /* 当前扩展格，画面上高亮的那一格 */\n        c->open_count = queue_size(&q);\n\n        if (u == c->goal) { c->found = 1; break; }    /* 出队即最优 */\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            if (c->state[v] == ST_UNSEEN) {           /* 只从未访问入队 → O(V+E) */\n                c->state[v] = ST_OPEN;\n                c->dist[v]  = c->dist[u] + 1;         /* 记步数，不看地形代价 */\n                c->prev[v]  = u;                      /* 前驱指针，回溯路径用 */\n                queue_push(&q, v);\n            }\n        }\n        ctx_maybe_emit(c);         /* 交给渲染层刷一帧 */\n    }\n    queue_free(&q);\n}"},
-{"tag": "栈 · 深度优先", "title": "DFS 深度优先", "file": "algo.c · run_dfs()", "code": "/* DFS：栈驱动。和 BFS 只差两处（标了 ① ②），性质却完全不同：\n * 沿着一条路钻到底，撞死胡同才退回来。 */\nstatic void run_dfs(AlCtx *c)\n{\n    AlStack s;\n    int u, e;\n\n    stack_init(&s, c->n);                  /* ① 容器从队列换成栈 */\n    c->state[c->start] = ST_OPEN;\n    c->dist[c->start]  = 0;\n    stack_push(&s, c->start);\n\n    while (stack_pop(&s, &u)) {            /* ② 后进先出 → 往深处走 */\n        if (c->state[u] == ST_CLOSED) { continue; }\n\n        c->state[u] = ST_CLOSED;\n        c->order[u] = c->visited;\n        c->visited += 1;\n        c->cur      = u;\n        c->open_count = stack_size(&s);\n\n        if (u == c->goal) { c->found = 1; break; }\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            if (c->state[v] == ST_UNSEEN) {\n                c->state[v] = ST_OPEN;\n                c->dist[v]  = c->dist[u] + 1;\n                c->prev[v]  = u;           /* 首次发现就固定前驱，路径无环 */\n                stack_push(&s, v);\n            }\n        }\n        ctx_maybe_emit(c);\n    }\n    stack_free(&s);\n}\n\n/* 注意 prev 是在「首次发现」时固定的，而 DFS 的首次发现并不代表\n * 离起点最近 —— 所以回溯出的路径既不最短、代价也不最优。\n * 同一张 14×26 迷宫实测：BFS 85 步 / 代价 158，DFS 253 步 / 代价 530。 */"},
-{"tag": "二叉堆 · 无启发", "title": "Dijkstra 最短路", "file": "algo.c · run_best_first()", "code": "/* Dijkstra：二叉堆驱动。出堆依据从「层数」换成「累计代价 g」，\n * 于是能处理带权地形（沙地 2 / 泥地 4 / 水洼 7）。 */\nstatic void run_best_first(AlCtx *c, int use_astar)  /* Dijkstra 传 0 */\n{\n    AlHeap h;\n    AlHeapItem it;\n\n    heap_init(&h, c->n * 2);\n    c->dist[c->start]  = 0;\n    c->state[c->start] = ST_OPEN;\n    heap_push(&h, c->start, use_astar ? hcost(c, c->start) : 0);\n\n    while (heap_pop(&h, &it)) {\n        int u = it.node, e;\n\n        if (c->state[u] == ST_CLOSED) { continue; }\n\n        /* 懒删除：dist 改小后堆里的旧条目没删，出堆时对不上就丢弃。\n           比 decrease-key 简单，代价是堆里会积一批废物。 */\n        if (it.key > c->dist[u] + (use_astar ? hcost(c, u) : 0)) { continue; }\n\n        c->state[u]   = ST_CLOSED;\n        c->order[u]   = c->visited;\n        c->visited   += 1;\n        c->cur        = u;\n        c->open_count = heap_size(&h);\n\n        if (u == c->goal) { c->found = 1; break; }\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            int w = c->w->g.edges[e].w;\n\n            if (c->state[v] == ST_CLOSED) { continue; }\n\n            if (c->dist[u] + w < c->dist[v]) {      /* 松弛：发现更便宜的走法 */\n                c->dist[v] = c->dist[u] + w;\n                c->prev[v] = u;\n                heap_push(&h, v, c->dist[v] + (use_astar ? hcost(c, v) : 0));\n            }\n        }\n        ctx_maybe_emit(c);\n    }\n    heap_free(&h);\n}"},
-{"tag": "二叉堆 + 曼哈顿启发", "title": "A* 启发式搜索", "file": "algo.c · hcost()", "code": "/* A*：堆的 key 从 g 换成 f = g + h，h 是对「还差多远」的估计。\n * 这里取曼哈顿距离：4 邻接、每步至少走 1 格，所以 h 永远不超过\n * 真实剩余距离（可采纳）—— A* 找到的解因此仍是最优解，\n * 只是扩展得更集中。 */\nstatic long long hcost(const AlCtx *c, int node)\n{\n    int r1, c1, r2, c2;\n\n    world_rc(c->w, node,    &r1, &c1);   /* 节点编号 → 网格行列 */\n    world_rc(c->w, c->goal, &r2, &c2);\n    return (long long)((r1 > r2 ? r1 - r2 : r2 - r1) +\n                       (c1 > c2 ? c1 - c2 : c2 - c1));\n}\n\n/* 搜索主循环与 Dijkstra 完全共用 run_best_first，\n   差别只在入堆时把「g」换成「g + h」： */\nheap_push(&h, c->start, hcost(c, c->start));\nheap_push(&h, v,        c->dist[v] + hcost(c, v));\n\n/* 那为什么在这张迷宫上 A* 只比 Dijkstra 少扩展 13%？\n   窄通道把曼哈顿距离截断得厉害：直线 20 格，实际要绕 60 步，\n   h 严重低估，启发信息几乎退化成 0，A* 就慢慢退回 Dijkstra 的行为。\n   启发式好不好用，取决于环境有多开阔。 */"}
+{
+"tag": "并查集 · Kruskal",
+"title": "迷宫生成",
+"file": "maze.c · world_generate() / dsu.c",
+"code": "/* ── 迷宫生成：并查集 + 随机 Kruskal ────────────────────────────\n * 要生成的东西是一棵「生成树」：所有格子连通，且任意两格之间恰好只有\n * 一条路 —— 没有环。做法是把相邻两格之间的墙看成一条待选的边，\n * 按随机顺序逐条问并查集「这两格现在是不是同一个集合」，\n * 不是同一个集合才拆墙。并查集在这里只干一件事：\n * 用近似 O(1) 的时间回答「两点是否已经连通」。\n */\n\n/* ① 查根 + 路径压缩\n *    第一遍顺着 parent 一直爬到根；第二遍把沿途节点全部直接挂到根上。\n *    压缩之后树基本被压平，下次再查这些点就是一步到位。 */\nint dsu_find(AlDSU *d, int x)\n{\n    int root = x;\n    int cur  = x;\n\n    while (d->parent[root] != root) {      /* 爬到根：自己是自己的父就是根 */\n        root = d->parent[root];\n    }\n    while (d->parent[cur] != root) {\n        int next = d->parent[cur];         /* 先存下原来的父，否则改完就丢了 */\n        d->parent[cur] = root;             /* 压缩：越过所有中间层，直接指根 */\n        cur = next;\n    }\n    return root;\n}\n\n/* ② 按秩合并\n *    矮树挂到高树下面，避免把链越拉越长；两棵树一样高时才把秩加一。\n *    返回值就是「这次合并是否真的发生」——同集合时返回 0，\n *    正好拿来判断这条边会不会成环。 */\nint dsu_union(AlDSU *d, int a, int b)\n{\n    int ra = dsu_find(d, a);\n    int rb = dsu_find(d, b);\n\n    if (ra == rb) {\n        return 0;                          /* 已经连通，这条边会成环，扔掉 */\n    }\n    if (d->rank[ra] < d->rank[rb])      { d->parent[ra] = rb; }\n    else if (d->rank[ra] > d->rank[rb]) { d->parent[rb] = ra; }\n    else { d->parent[rb] = ra; d->rank[ra] += 1; }   /* 等高，合并后层数 +1 */\n    d->sets -= 1;                          /* 集合数减一，减到 1 就成一棵树 */\n    return 1;\n}\n\n/* … 省略：先把所有相邻格对枚举进 ea/eb，再用 Fisher-Yates 打乱成 perm … */\n\n/* ③ Kruskal 主循环\n *    perm 是 0..edge_count-1 的随机排列，所以拆墙顺序是随机的：\n *    同一个 seed 每次结果完全一样，换 seed 就是另一张迷宫。 */\ndsu_init(&dsu, cells);                     /* 一开始每格自成一个集合 */\n\nfor (i = 0; i < edge_count; ++i) {\n    int e = perm[i];                       /* 第 i 个处理的是哪条边 */\n    int a = ea[e];                         /* 边的一端（格子编号） */\n    int b = eb[e];                         /* 另一端 */\n\n    if (!dsu_union(&dsu, a, b)) {\n        continue;                          /* 已连通 → 这堵墙留着，防止成环 */\n    }\n    {\n        int ra = a / w->cols, ca = a % w->cols;   /* 格子编号换回行列 */\n        int rb = b / w->cols, cb = b % w->cols;\n        /* 相邻两格的行列各取中点，正好是它们之间那堵墙的字符坐标 */\n        w->wall[world_idx(w, ra + rb + 1, ca + cb + 1)] = 0;\n    }\n}\n/* 循环结束：拆了 cells-1 堵墙，并查集只剩一个集合，迷宫必然处处连通。 */"
+},
+{
+"tag": "链式前向星",
+"title": "邻接表存图",
+"file": "maze.c · graph_add_edge() / world_build_graph()",
+"code": "/* ── 存图：链式前向星 ──────────────────────────────────────────\n * 上限 40×40 个逻辑格，展开成 81×81 = 6561 个字符格，边约 1.3 万条。\n * 用邻接矩阵要 6561² 个 int（一百多 MB），又稀疏又浪费；\n * 这里换成「每点一条单链表」：所有边放在一个连续数组里，\n * head[u] 记 u 的第一条边，edges[e].next 串起下一条，\n * 相当于用数组下标代替指针，不给每个点单独 malloc。\n * 加边是 O(1) 头插，遍历是 O(该点的度)。\n */\n\nvoid graph_add_edge(AlGraph *g, int u, int v, int w)\n{\n    if (g->edge_cnt >= g->edge_cap) {                 /* 数组满了翻倍扩容 */\n        g->edge_cap = g->edge_cap * 2 + 16;\n        g->edges = (AlEdge *)al_xrealloc(g->edges,\n                       sizeof(AlEdge) * (size_t)g->edge_cap);\n    }\n    g->edges[g->edge_cnt].to   = v;      /* 这条边通向谁 */\n    g->edges[g->edge_cnt].w    = w;      /* 边权 = 目标格子的地形代价 */\n    g->edges[g->edge_cnt].next = g->head[u];   /* 新边插在旧链表最前面 */\n    g->head[u] = g->edge_cnt;            /* head 指向新的第一条 */\n    g->edge_cnt += 1;\n}\n\n/* 建图：每个能走的格子，检查上下左右四个邻居。\n * 边权取「进入目标格要付的代价」，所以代价算在落点上，起点不计费 ——\n * 回溯时把路径上除起点外的 cost 累加，正好就是路径总代价。 */\nstatic const int DR[4] = { -1, 1, 0, 0 };   /* 上 下 左 右 的行偏移 */\nstatic const int DC[4] = { 0, 0, -1, 1 };   /* 与之一一对应的列偏移 */\n\nfor (k = 0; k < 4; ++k) {                   /* 外层还有对 r、c 的双重循环 */\n    int nr = r + DR[k];\n    int nc = c + DC[k];\n\n    if (nr < 0 || nr >= w->gh || nc < 0 || nc >= w->gw) {\n        continue;                           /* 越界 */\n    }\n    if (w->wall[nr * w->gw + nc] != 0) {\n        continue;                           /* 邻居是墙，不连边 */\n    }\n    graph_add_edge(&w->g, idx, nr * w->gw + nc,\n                   (int)w->cost[nr * w->gw + nc]);\n}\n\n/* 四种算法展开邻居都用同一个写法：\n * e 从 head[u] 出发顺着 next 走链表，-1 表示这条链表到头了。 */\nfor (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n    int v = c->w->g.edges[e].to;         /* 邻居编号 */\n    int w = c->w->g.edges[e].w;          /* 走过去要付的代价 */\n}"
+},
+{
+"tag": "队列 · 分层扩散",
+"title": "BFS 广度优先",
+"file": "containers.c · queue_push/pop + algo.c · run_bfs()",
+"code": "/* ── BFS：环形队列 + 一层一层往外扩 ────────────────────────────\n * 队列用数组实现，head 指出队位置、tail 指入队位置，两者都对 cap 取模，\n * 走到数组末尾就绕回下标 0 —— 所以叫环形队列，出队时不用搬数据。\n * 核心性质：先进先出 ⇒ 先出队的层数不可能比后出队的深 ⇒\n * 第一次弹出终点时，手里这条路径的步数就是最少的。\n */\n\nint queue_push(AlQueue *q, int v)\n{\n    if (q->size >= q->cap) { return 0; }  /* 满了拒绝入队，调用方无需扩容 */\n    q->buf[q->tail] = v;\n    q->tail = (q->tail + 1) % q->cap;     /* 取模 = 走到头就绕回开头 */\n    q->size += 1;\n    return 1;\n}\n\nint queue_pop(AlQueue *q, int *out)\n{\n    if (q->size <= 0) { return 0; }       /* 空队列返回 0，主循环自然结束 */\n    *out = q->buf[q->head];\n    q->head = (q->head + 1) % q->cap;\n    q->size -= 1;\n    return 1;\n}\n\nstatic void run_bfs(AlCtx *c)\n{\n    AlQueue q;\n    int     u;\n    int     e;\n\n    queue_init(&q, c->n);                 /* 每点最多入队一次，容量给 n 就够 */\n    c->state[c->start] = ST_OPEN;   /* 三态：未访问 / 开放(在队里) / 已关闭 */\n    c->dist[c->start]  = 0;\n    (void)queue_push(&q, c->start);\n\n    while (queue_pop(&q, &u)) {\n        if (c->state[u] == ST_CLOSED) { continue; }  /* 重复入队的旧条目，跳过 */\n\n        c->state[u]   = ST_CLOSED;        /* 出队 = 正式确认，画面上记为已访问 */\n        c->order[u]   = c->visited;       /* 扩展序号，渲染层靠它分四档蓝 */\n        c->visited   += 1;                /* 扩展节点数 +1，就是对比表那一列 */\n        c->cur        = u;                /* 当前扩展的格子，画面上高亮它 */\n        c->ops       += 1;                /* 基本操作数，统计用 */\n        c->open_count = queue_size(&q);   /* 队列长度，界面显示为「开放数」 */\n\n        if (u == c->goal) { c->found = 1; break; }   /* 第一次弹出终点即最优 */\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n\n            if (c->state[v] == ST_UNSEEN) {  /* 只从未访问的入队 ⇒ O(V+E) */\n                c->state[v] = ST_OPEN;\n                c->dist[v] = c->dist[u] + 1;   /* 步数 = 父 +1，不看地形 */\n                c->prev[v] = u;                /* 记父节点，靠它回溯整条路 */\n                (void)queue_push(&q, v);\n                c->ops += 1;\n            }\n        }\n        ctx_maybe_emit(c);                /* 每扩展若干节点给渲染层刷一帧 */\n    }\n    queue_free(&q);\n}"
+},
+{
+"tag": "栈 · 一条路到底",
+"title": "DFS 深度优先",
+"file": "containers.c · stack_pop() + algo.c · run_dfs()",
+"code": "/* ── DFS：同一套骨架，把队列换成栈 ──────────────────────────────\n * 和 BFS 逐行对照只差两处（标了 ① ②），性质却完全不同：\n * 后进先出 ⇒ 永远先处理刚发现的那个邻居 ⇒ 沿一条路钻到底，\n * 撞进死胡同、栈顶回退，才去试下一条分叉。\n */\n\nint stack_pop(AlStack *s, int *out)\n{\n    if (s->top < 0) { return 0; }         /* top 从 -1 开始，-1 即空栈 */\n    *out = s->buf[s->top];                /* 弹的永远是最上面那个：后进先出 */\n    s->top -= 1;\n    return 1;\n}\n\nstatic void run_dfs(AlCtx *c)\n{\n    AlStack s;\n    int     u;\n    int     e;\n\n    stack_init(&s, c->n);                 /* ① 容器换掉：AlQueue → AlStack */\n    c->state[c->start] = ST_OPEN;\n    c->dist[c->start]  = 0;\n    (void)stack_push(&s, c->start);\n\n    while (stack_pop(&s, &u)) {           /* ② 出队改成弹栈，扩散顺序随之改变 */\n        if (c->state[u] == ST_CLOSED) { continue; }\n\n        /* 以下与 BFS 完全一致：标已关闭、记序号、更新高亮与统计 */\n        c->state[u]   = ST_CLOSED;\n        c->order[u]   = c->visited;\n        c->visited   += 1;\n        c->cur        = u;\n        c->ops       += 1;\n        c->open_count = stack_size(&s);   /* 这里报的是栈深，不是队宽 */\n\n        if (u == c->goal) { c->found = 1; break; }\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n\n            if (c->state[v] == ST_UNSEEN) {\n                c->state[v] = ST_OPEN;\n                c->dist[v]  = c->dist[u] + 1;\n                c->prev[v]  = u;          /* 首次发现就写死父节点，路径保证无环 */\n                (void)stack_push(&s, v);  /* 压栈：下一轮会先处理它 */\n            }\n        }\n        ctx_maybe_emit(c);\n    }\n    stack_free(&s);\n}\n\n/* 差异的后果：prev 是在「第一次发现」时写死的，而 DFS 的第一次发现\n * 并不等于离起点最近 —— 所以回溯出的路径既不最短、代价也不最优。\n * 同一张 14×26 迷宫实测：BFS 85 步 / 代价 158，DFS 253 步 / 代价 530。\n * 但 DFS 只扩展 587 个节点，比 BFS 的 771 少，正好说明「扩展少 ≠ 解好」。 */"
+},
+{
+"tag": "二叉堆 · 无启发",
+"title": "Dijkstra 最短路",
+"file": "heap.c · heap_up/heap_down/heap_pop + algo.c · run_best_first()",
+"code": "/* ── 二叉堆：Dijkstra 和 A* 的共同底座 ─────────────────────────\n * 用数组存一棵完全二叉树，下标从 0 开始，于是不需要指针：\n *     节点 i 的父 = (i - 1) / 2，左子 = 2i + 1，右子 = 2i + 2。\n * 只维护一条性质：每个父节点的 key 都不大于它的孩子 ⇒ 根永远是最小值。\n * 插入 = 放到数组末尾再上浮；弹出 = 取走根、把末尾搬到根再下沉。\n * 两个动作都只走树高，O(log n)。\n */\n\nstatic void heap_up(AlHeap *h, int i)     /* 上浮：新元素往上找自己的位置 */\n{\n    while (i > 0) {                       /* 走到根就停，根没有父 */\n        int parent = (i - 1) / 2;\n        if (h->a[parent].key <= h->a[i].key) { break; }  /* 父更小，停 */\n        heap_swap(h, parent, i);\n        i = parent;                       /* 换完继续拿父的位置往上比 */\n    }\n}\n\nstatic void heap_down(AlHeap *h, int i)   /* 下沉：根被搬走后重新归位 */\n{\n    for (;;) {\n        int l = i * 2 + 1;                /* 左子 */\n        int r = l + 1;                    /* 右子 */\n        int m = i;                        /* m 记住三者中 key 最小的那个 */\n\n        if (l < h->size && h->a[l].key < h->a[m].key) { m = l; }\n        if (r < h->size && h->a[r].key < h->a[m].key) { m = r; }\n        if (m == i) { break; }            /* 自己最小，不用再换，结束 */\n        heap_swap(h, i, m);\n        i = m;\n    }\n}\n\nint heap_pop(AlHeap *h, AlHeapItem *out)\n{\n    if (h->size <= 0) { return 0; }\n    *out = h->a[0];                       /* 根就是当前 key 最小的节点 */\n    h->size -= 1;\n    if (h->size > 0) {\n        h->a[0] = h->a[h->size];          /* 末尾元素搬到根，会破坏堆性质 */\n        heap_down(h, 0);                  /* 下沉一次把它放回该在的层 */\n    }\n    return 1;\n}\n\n/* ── Dijkstra：出堆依据从「层数」换成「累计代价 g」 ─────────────\n * 容器从队列换成堆之后，第一个弹出的不再是层数最浅的点，而是 g 最小的点，\n * 于是能正确处理带权地形（平地 1 / 沙地 2 / 泥地 4 / 水洼 7）。\n */\nstatic void run_best_first(AlCtx *c, int use_astar)   /* 0 = Dijkstra，1 = A* */\n{\n    AlHeap     h;\n    AlHeapItem it;\n\n    heap_init(&h, c->n * 2);\n    c->dist[c->start]  = 0;\n    c->state[c->start] = ST_OPEN;\n    heap_push(&h, c->start, use_astar ? hcost(c, c->start) : 0);\n\n    while (heap_pop(&h, &it)) {\n        int       u = it.node;\n        int       e;\n        long long key_now;\n\n        if (c->state[u] == ST_CLOSED) { continue; }   /* 出过的点不再处理 */\n\n        /* 懒删除：dist 改小之后，堆里还留着旧 key 的条目。\n           与其写 decrease-key 去堆里定位那个条目，不如出堆时重算一次当前\n           key，对不上就丢掉 —— 代码短一半，代价是堆里积一批废物。 */\n        key_now = c->dist[u] + (use_astar ? hcost(c, u) : 0);\n        if (it.key > key_now) { continue; }\n\n        c->state[u]   = ST_CLOSED;\n        c->order[u]   = c->visited;\n        c->visited   += 1;\n        c->cur        = u;\n        c->ops       += 1;\n        c->open_count = heap_size(&h);\n\n        if (u == c->goal) { c->found = 1; break; }    /* 最小 key 出堆即定型 */\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            int w = c->w->g.edges[e].w;\n\n            if (c->state[v] == ST_CLOSED) { continue; }\n            if (c->dist[u] + w < c->dist[v]) {   /* 松弛：找到更便宜的走法 */\n                c->dist[v]  = c->dist[u] + w;         /* 更新最短代价 */\n                c->prev[v]  = u;                      /* 顺手改父节点 */\n                c->state[v] = ST_OPEN;\n                heap_push(&h, v, c->dist[v] + (use_astar ? hcost(c, v) : 0));\n                c->ops += 1;\n            }\n        }\n        ctx_maybe_emit(c);\n    }\n    c->ops += h.push_cnt + h.pop_cnt + h.sift_cnt;  /* 堆内部操作也计数 */\n    heap_free(&h);\n}"
+},
+{
+"tag": "二叉堆 + 曼哈顿",
+"title": "A* 启发式搜索",
+"file": "algo.c · hcost()",
+"code": "/* ── A*：堆的 key 从 g 换成 f = g + h ─────────────────────────\n * 全部新增代码只有下面这一个 hcost，主循环和 Dijkstra 完全共用。\n * h 取曼哈顿距离：4 邻接、每条边权至少 1，走 k 步至少要走\n * |Δ行| + |Δ列| 格 —— 所以 h 永远不超过真实剩余距离。\n * 这个性质叫「可采纳」，它保证 A* 找到的解仍然最优；\n * h 越接近真实值，A* 需要展开的节点就越少。\n */\n\nstatic long long hcost(const AlCtx *c, int node)\n{\n    int r1;\n    int c1;\n    int r2;\n    int c2;\n\n    /* 节点编号是「行 * 宽 + 列」压出来的一维下标，\n       除一次、模一次就还原成行列，不用另存坐标数组 */\n    world_rc(c->w, node,    &r1, &c1);\n    world_rc(c->w, c->goal, &r2, &c2);\n\n    /* 行差 + 列差，取绝对值。用三目运算符写，省掉 stdlib 的 abs/labs */\n    return (long long)((r1 > r2 ? r1 - r2 : r2 - r1) +      /* |Δ行| */\n                       (c1 > c2 ? c1 - c2 : c2 - c1));      /* + |Δ列| */\n}\n\n/* 与 Dijkstra 的差别只有入堆时传的 key，其它一行没改 */\n\nheap_push(&h, c->start, hcost(c, c->start));   /* g = 0，key 就是 h */\nheap_push(&h, v,        c->dist[v] + hcost(c, v));   /* key = g + h */\n\n/* 实测：同一张 14×26 迷宫，Dijkstra 扩展 762 个节点，A* 扩展 662 个，\n   只少 13%，比教科书上的例子温和得多。差距来自迷宫本身的结构：\n   这张图的主通路是窄走廊，两点的直线距离也许只有 20 格，实际却必须\n   绕 60 步才到得了，h 只能报 20，一下低估了 40。启发值被低估得越多，\n   堆里越没有明确的方向感，A* 的行为就越接近 Dijkstra 的均匀扩散。\n   所以 h 能省下多少搜索，取决于环境有多开阔：开阔场地里 A* 能砍掉\n   绝大部分节点，走廊型迷宫里它只能省下边角。同一份代码换一张地图，\n   加速比可以差好几倍 —— 这是本实验里比较反直觉的一个结论。 */"
+},
+{
+"tag": "prev 链 · 倒着走",
+"title": "路径回溯",
+"file": "algo.c · ctx_finish()",
+"code": "/* ── 路径回溯：顺着 prev 链从终点倒着走回起点 ──────────────────\n * 四种算法都不负责拼路径，只负责把 prev[v] 写对（我是从哪一格被更新的）。\n * 路径统一在跑完之后由这一处生成，好处是四条路径的生成逻辑只有一份，\n * 不会出现「BFS 的路径和 A* 的路径画法不一样」这种问题。\n */\n\nstatic void ctx_finish(AlCtx *c, AlgoResult *res)\n{\n    int cnt = 0;\n    int cur;\n    int i;\n\n    res->visited = c->visited;\n    res->found   = c->found;\n\n    /* … 省略：先给 res->state / res->order 各分配 n 个元素 … */\n\n    /* 顺便存一份终态快照，跑完之后重绘最终画面、生成报告都靠它 */\n    memcpy(res->state, c->state, (size_t)c->n);\n    memcpy(res->order, c->order, sizeof(int) * (size_t)c->n);\n\n    if (!c->found) {                      /* 没摸到终点：无路径 */\n        res->path     = NULL;\n        res->path_len = 0;\n        return;\n    }\n\n    /* 第一遍：只数长度。因为不知道路径多长，没法先分配数组 */\n    cur = c->goal;\n    while (cur != -1) {\n        cnt += 1;\n        if (cur == c->start) { break; }\n        cur = c->prev[cur];               /* 顺着父节点往回退 */\n    }\n    if (cur != c->start) {                /* prev 链断了，说明路径不完整 */\n        res->found    = 0;\n        res->path_len = 0;\n        return;\n    }\n\n    res->path = (int *)al_xmalloc(sizeof(int) * (size_t)cnt);\n    /* 第二遍：从终点倒着填进数组尾部，填完天然就是起点 → 终点的顺序 */\n    cur = c->goal;\n    for (i = cnt - 1; i >= 0; --i) {\n        res->path[i] = cur;\n        cur = c->prev[cur];\n    }\n    res->path_len = cnt;\n\n    {\n        long long sum = 0;\n        for (i = 1; i < cnt; ++i) {       /* 从下标 1 开始：起点自己不计费 */\n            sum += (long long)c->w->cost[res->path[i]];\n        }\n        res->path_cost = sum;             /* 这就是对比表里的「路径代价」 */\n    }\n}"
+},
+{
+"tag": "回调 · 快照",
+"title": "算法与渲染解耦",
+"file": "algo.c · AlCtx / ctx_maybe_emit() / algo_run()",
+"code": "/* ── 算法与动画解耦：一份骨架跑四种算法 ────────────────────────\n * 四个 run_* 函数都不认识终端、颜色和帧缓冲，只往 AlCtx 里写状态；\n * 每扩展若干节点调一次 ctx_maybe_emit，把当前快照交给外部回调。\n * 这样算法可以脱离界面单独跑（--compare 对比实验就是这么跑出来的），\n * 渲染想换风格也一行都不用改算法。\n */\n\ntypedef struct {\n    const AlWorld *w;          /* 指向地图：邻接表、地形代价都从这里读 */\n    int            n;          /* 节点总数，也是 dist/prev/state 数组的长度 */\n    long long     *dist;       /* 起点到各点的代价（BFS/DFS 里存步数） */\n    int           *prev;       /* 前驱节点，-1 表示还没被发现 */\n    unsigned char *state;      /* 三态标记：未访问 / 开放 / 已关闭 */\n    int           *order;      /* 扩展序号，渲染层靠它把已访问点分四档蓝 */\n    int            visited;    /* 扩展节点数 */\n    unsigned long long ops;    /* 基本操作数，衡量开销用 */\n    int            found;      /* 是否到达终点 */\n    int            start;\n    int            goal;\n    int            cur;        /* 当前扩展的格子，画面上呼吸高亮的那一格 */\n    int            open_count; /* 容器里还剩多少待扩展 */\n    double         anim_ms;    /* 动画累计耗时，最后要从总耗时里扣掉 */\n    AlgoStepFn     cb;         /* 渲染回调：算法只调它，不关心它画什么 */\n    void          *ctx;        /* 回调的上下文（窗口、速度等） */\n    int            step_every; /* 每扩展几个节点刷一帧 */\n    int            next_emit;  /* 下一次该刷帧的阈值 */\n} AlCtx;\n\n/* 节流：只有扩展数越过下一个阈值才刷帧。\n   否则每个节点都画一遍，动画会把算法本身的时间完全淹没，\n   对比表里的「耗时 ms」也就没有意义了。 */\nstatic void ctx_maybe_emit(AlCtx *c)\n{\n    if (c->step_every <= 0 || c->cb == NULL) { return; }\n    if (c->visited >= c->next_emit) {\n        c->next_emit = c->visited + c->step_every;\n        ctx_emit(c);\n    }\n}\n\n/* 计时：进算法前后各取一次时间；中间被 sleep 掉的动画时间单独累加，\n   减掉它剩下的才是真正的算法耗时 —— 对比表 0.016 ms 那几列就是这么来的 */\nres.ms = al_now_ms() - t0 - c.anim_ms;\nif (res.ms < 0.0) { res.ms = 0.0; }\n\n/* 统一入口：四种算法一个 switch，跑完统一回溯、统一释放 */\nswitch (kind) {\ncase ALGO_BFS:      run_bfs(&c);            break;\ncase ALGO_DFS:      run_dfs(&c);            break;\ncase ALGO_DIJKSTRA: run_best_first(&c, 0);  break;   /* 不带启发 */\ncase ALGO_ASTAR:    run_best_first(&c, 1);  break;   /* 带启发 */\n}\nctx_finish(&c, &res);"
+}
 ]
 </script>
 
@@ -1944,7 +1991,9 @@ footer{
     /* 目标是 0 的那个（0 编译警告）反过来从 9 掉下来：
        0 → 0 滚起来什么也看不见，倒着掉才有「归零」的意思 */
     var from = (target === 0) ? 9 : 0;
-    var dur  = (target === 0) ? 1150 : 1500;
+    /* 落定时间从 1500 收到 1000：四位数字在 1.5 秒里滚完，节奏偏拖，
+       答辩时观众等它落位会显得卡；1 秒刚好跟得上视线，也不至于看不清 */
+    var dur  = (target === 0) ? 800 : 1000;
     var start = performance.now();
     el.classList.add('counting');
 
@@ -1952,7 +2001,7 @@ footer{
       el.classList.remove('counting');
       if (!fancy) { return; }
       el.classList.add('settle');
-      setTimeout(function () { el.classList.remove('settle'); }, 980);
+      setTimeout(function () { el.classList.remove('settle'); }, 840);
     }
     function step(t) {
       if (window.__freeze) {
