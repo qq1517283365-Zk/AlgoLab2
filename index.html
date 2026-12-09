@@ -28,8 +28,11 @@
   --rose:#fb7185;
   --blue:#60a5fa;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC",sans-serif;
-  /* 代码字体：英文用等宽，中文回落到雅黑，注释才不会糊成一团宋体 */
-  --mono:"JetBrains Mono","Cascadia Code","Fira Code","SF Mono",Consolas,"Microsoft YaHei","PingFang SC",monospace;
+  /* 代码字体：英文用等宽，中文回落到雅黑，注释才不会糊成一团宋体。
+     首选从 JetBrains Mono 换成系统自带的等宽（ui-monospace / Cascadia Mono /
+     Consolas）—— 前几个字体用户机器上基本没装，实际一直在用 Consolas。
+     直接把 Consolas 提到前面，macOS 走 SF Mono，才能保证「每台机器都是设计时的样子」。 */
+  --mono:ui-monospace,"Cascadia Mono","Cascadia Code","SF Mono",Menlo,Consolas,"Liberation Mono","Microsoft YaHei","PingFang SC",monospace;
   --wrap:1160px;
   --ease:cubic-bezier(.22,.61,.36,1);
 }
@@ -136,18 +139,56 @@ nav.solid{
 }
 .kicker b{color:var(--cyan); font-weight:600}
 
-/* 标题：line-height 不能再压到 .95，否则 g 的下缘会顶到副标题上 */
+/* ---- 首屏标题：逐字母弹跳 ----------------------------------------
+   这里必须放弃 background-clip:text 的整块渐变。
+   原因：给字母加 transform 会让它被提升成独立合成层，而裁剪区域还留在
+   父层上，结果就是字直接消失（踩过）。改成「逐字纯色 + 彩色外发光」，
+   观感更亮，而且 transform / filter 可以随便用。
+   line-height 不能压到 .95，否则 g 的下缘会顶到副标题上。 */
 h1.title{
   margin:22px 0 0;
-  padding:.04em 0 .02em;
+  padding:.04em 0 .1em;
   font-size:clamp(56px,13vw,138px);
-  font-weight:800; letter-spacing:-.045em; line-height:1.2;
-  background:linear-gradient(100deg,#fff 6%,#c6ecff 30%,var(--cyan) 50%,var(--violet) 72%,var(--magenta) 94%);
-  background-size:150% 100%;
-  background-position:50% 50%;
-  -webkit-background-clip:text; background-clip:text; color:transparent;
-  filter:drop-shadow(0 12px 46px rgba(56,225,255,.22));
-  transition:background-position .35s ease-out;
+  font-weight:800; letter-spacing:-.055em; line-height:1.12;
+  filter:drop-shadow(0 16px 50px rgba(56,225,255,.16));
+}
+.lt{
+  display:inline-block; position:relative;
+  color:var(--c,#fff);
+  text-shadow:0 0 1px rgba(255,255,255,.5), 0 0 30px var(--c);
+  filter:brightness(calc(.94 + var(--lit,0) * .52));
+  transform-origin:50% 90%;
+  animation:ltBounce 3.4s var(--lt-d,0s) infinite;
+  transition:filter .25s ease-out;
+}
+/* 字母底部的辉光：跳起来时收窄变淡，落地时铺开变实。
+   尺寸和透明度都压得很低 —— 一旦给大了，几个字母的辉光会连成一片，
+   看起来不像光影，像字下面糊了一条脏东西。 */
+.lt::after{
+  content:""; position:absolute; left:50%; bottom:-.03em;
+  width:.3em; height:.05em; margin-left:-.15em;
+  border-radius:50%; background:var(--c);
+  filter:blur(9px); opacity:.2;
+  animation:ltShadow 3.4s var(--lt-d,0s) infinite;
+}
+@keyframes ltBounce{
+  0%   { transform:translateY(0)      rotate(0deg)    scaleY(1)    }
+  10%  { transform:translateY(.022em) rotate(0deg)    scaleY(.965) }  /* 起跳前压一下 */
+  30%  { transform:translateY(-.145em) rotate(-2.4deg) scaleY(1.03) }
+  46%  { transform:translateY(-.17em) rotate(-1.2deg) scaleY(1.02) }  /* 到顶，悬一瞬 */
+  64%  { transform:translateY(-.045em) rotate(1.8deg) scaleY(1)    }
+  74%  { transform:translateY(.028em) rotate(0deg)    scaleY(.955) }  /* 触地压缩 */
+  86%  { transform:translateY(-.028em) rotate(0deg)   scaleY(1.01) }  /* 小回弹 */
+  100% { transform:translateY(0)      rotate(0deg)    scaleY(1)    }
+}
+@keyframes ltShadow{
+  0%,100% { transform:scaleX(1);    opacity:.4  }
+  30%,46% { transform:scaleX(.42);  opacity:.1  }
+  74%     { transform:scaleX(1.18); opacity:.5  }
+}
+@media (prefers-reduced-motion:reduce){
+  .lt,.lt::after{animation:none}
+  .lt{filter:none}
 }
 .sub{
   margin:32px auto 0; max-width:720px; min-height:3.6em;
@@ -185,34 +226,54 @@ h1.title{
 .stat:nth-child(3){--c1:#f472d0; --c2:#38e1ff}
 .stat:nth-child(4){--c1:#34d399; --c2:#38e1ff}
 
-/* 数字用渐变文字 + 无限流光。
-   渐变在背景图里画了两遍（0→50% 一个周期，50→100% 重复一遍），
-   background-size:200% 时 position 走完 0→100% 正好位移一个周期，
-   循环处首尾同色，所以看不到跳帧 —— 只写一遍渐变、position 硬填
-   200% 的那种，每次循环都会"咔"地闪一下。 */
+/* 数字逐字跳动。
+ *
+ * 原来整串数字挂渐变 + background-clip:text 做流光。但拆成单字后每个字
+ * 都要带 transform，而 transform 会建独立图层让裁剪失效 —— 字直接消失，
+ * hero 那回已经踩过一次。所以这里改成"每字一个纯色 + 辉光"，颜色由 JS
+ * 在 --c1 与 --c2 之间插值；等宽字体保证字符宽度一致，跳动不会挤动布局。
+ */
 .stat b{
-  display:block; font-family:var(--mono); font-size:clamp(24px,3.3vw,32px);
-  font-weight:700; letter-spacing:-.02em;
-  background-image:linear-gradient(100deg,
-    var(--c1) 0%, #fff 10%, var(--c2) 26%, var(--c1) 50%,
-    #fff 60%, var(--c2) 76%, var(--c1) 100%);
-  background-size:200% 100%;
-  background-position:0% 50%;
-  -webkit-background-clip:text; background-clip:text;
-  -webkit-text-fill-color:transparent; color:transparent;
-  animation:statFlow 7s linear infinite;
+  display:block; font-family:var(--mono); font-size:clamp(30px,4.3vw,44px);
+  font-weight:700; letter-spacing:-.02em; line-height:1.06;
+  white-space:nowrap;
   transition:transform .35s var(--ease);
 }
-.stat:nth-child(1) b{animation-delay:0s}
-.stat:nth-child(2) b{animation-delay:-1.75s}
-.stat:nth-child(3) b{animation-delay:-3.5s}
-.stat:nth-child(4) b{animation-delay:-5.25s}
-@keyframes statFlow{from{background-position:0% 50%}to{background-position:100% 50%}}
-/* 计数过程中压暗：数字在"找位置"，落定瞬间过曝一下再回正 */
-.stat b.counting{filter:saturate(.35) brightness(.62)}
-.stat b.pop{animation:statFlow 7s linear infinite, statPop .62s var(--ease)}
-@keyframes statPop{0%{filter:brightness(2.6) saturate(1.6)}100%{filter:brightness(1) saturate(1)}}
-.stat:hover b{transform:scale(1.07); animation-duration:1.5s}
+.stat b .dgt{
+  display:inline-block;
+  /* 必须显式继承字号：`.stat span{font-size:13px}` 那条规则本来是给下方
+     说明文字用的，但 .dgt 也是 span，会被一起打到 13px ——
+     数字看起来"比之前小了好多"就是这个原因，不是字号设小了。 */
+  font-size:inherit;
+  color:var(--dc,#fff);
+  text-shadow:0 0 16px var(--dg,rgba(56,225,255,.45));
+  transform-origin:50% 84%;
+  animation:dgtIdle 5.6s calc(var(--i,0) * .11s) ease-in-out infinite;
+}
+/* 四张卡的相位错开，四条数字才不会像同一根线上的木偶 */
+.stat:nth-child(2) b .dgt{animation-delay:calc(var(--i,0) * .11s - 1.5s)}
+.stat:nth-child(3) b .dgt{animation-delay:calc(var(--i,0) * .11s - 3s)}
+.stat:nth-child(4) b .dgt{animation-delay:calc(var(--i,0) * .11s - 4.4s)}
+@keyframes dgtIdle{
+  0%, 78%, 100% {transform:translateY(0)}
+  84%{transform:translateY(-.115em) scale(1.045)}
+  89%{transform:translateY(.014em)  scale(.985)}
+  94%{transform:translateY(-.03em)  scale(1.006)}
+}
+/* 计数过程压暗，落定后逐字弹一下 —— 错峰用 --i，像一排气泡依次浮起 */
+.stat b.counting .dgt{opacity:.5; filter:saturate(.35)}
+.stat b.settle .dgt{
+  animation:dgtBounce .74s cubic-bezier(.2,1.06,.34,1) calc(var(--i,0) * 58ms) both;
+}
+@keyframes dgtBounce{
+  0%  {transform:translateY(.1em)   scale(.82); filter:brightness(2.4)}
+  34% {transform:translateY(-.26em) scale(1.07); filter:brightness(1.5)}
+  58% {transform:translateY(.015em) scale(.975)}
+  76% {transform:translateY(-.055em) scale(1.012)}
+  100%{transform:translateY(0) scale(1); filter:brightness(1)}
+}
+.stat:hover b{transform:scale(1.07)}
+.stat:hover b .dgt{animation-duration:1.7s}
 .stat span{
   font-size:13px; color:var(--fg-mute); letter-spacing:.05em;
   transition:color .3s, letter-spacing .3s;
@@ -227,8 +288,10 @@ h1.title{
   padding:10px 19px 10px 10px; border-radius:999px;
   border:1px solid var(--line); background:rgba(11,16,24,.8);
   transition:border-color .25s,transform .25s var(--ease);
+  cursor:pointer;
 }
 .chip:hover{border-color:var(--line-strong); transform:translateY(-3px)}
+.chip:focus-visible{outline:2px solid var(--cyan); outline-offset:3px}
 .chip .av{
   width:37px; height:37px; border-radius:50%; display:grid; place-items:center;
   font-family:var(--mono); font-weight:700; font-size:15px; color:#05070c;
@@ -293,11 +356,53 @@ h2{
  * 在 #fff 与本节强调色之间插值 —— 40px 的字逐个过渡，肉眼看和渐变
  * 没区别，但没有 clip，永远不会消失。
  */
-h2 .ch{display:inline-block; opacity:0; transform:translateY(.42em)}
+/*
+ * 逐字弹跳。
+ *
+ * 位移用 `translate` 独立属性、形变用 `transform`，两条通道分开，
+ * 才能同时挂"入场一次"和"周期性轻跳"两个动画而不互相覆盖 ——
+ * 都写在 transform 上会打架，后声明的那条会把前一条整个顶掉。
+ *
+ * 入场是带着物理节奏的：从下方冲上来 → 过冲 → 略微压回 → 稳定。
+ * 到位后不彻底静止，每 6.8 秒有一道波从第一个字传到最后一个字，
+ * 幅度只有 .055em，看起来像字在呼吸，不抢阅读。
+ */
+h2 .ch{
+  display:inline-block; opacity:0;
+  translate:0 .46em;
+  transform-origin:50% 86%;
+}
 .sec-head.in h2 .ch{
-  opacity:1; transform:none;
-  transition:opacity .56s var(--ease), transform .56s var(--ease);
-  transition-delay:calc(var(--i,0) * 38ms);
+  animation:
+    chHop .92s cubic-bezier(.2,1.08,.34,1) calc(var(--i,0) * 46ms) forwards,
+    chBob 2.1s ease-in-out calc(var(--i,0) * .45s + 1.05s) infinite;
+}
+/* 只用 translate + scaleY，不用 rotate：40px 的字一旦旋转就走 GPU 光栅化，
+   笔画边缘的亚像素抗锯齿会丢，动画过程中字会发虚。纵向缩放不动基线，字始终清楚。 */
+@keyframes chHop{
+  0%   {opacity:0; translate:0 .46em;  transform:scaleY(.86)}
+  16%  {opacity:1; translate:0 .26em;  transform:scaleY(.94)}
+  36%  {          translate:0 -.105em; transform:scaleY(1.055)}
+  52%  {          translate:0 -.125em; transform:scaleY(1.03)}
+  70%  {          translate:0 -.005em; transform:scaleY(.972)}
+  82%  {          translate:0 .018em;  transform:scaleY(.96)}
+  93%  {          translate:0 -.012em; transform:scaleY(1.008)}
+  100% {opacity:1; translate:0 0;      transform:none}
+}
+/* 常驻跳动：入场结束后一直循环，不是「跳一下就停」。
+   每个字错开 .38s，单字有 41% × 2.1s ≈ .86s 在动：
+     · 4 字标题  跨度 1.14s + .86s = 2.00s，空档只剩 .10s（一帧）
+     · 6 字标题  跨度 1.90s + .86s > 周期，两波首尾重叠、完全无缝
+   所以看起来是一道一直在走的波浪，不是跳一轮停半天。
+   想改快慢动 2.1s 这个周期，别动关键帧百分比。 */
+@keyframes chBob{
+  0%   {transform:translateY(0)       scaleY(1)}
+  6%   {transform:translateY(-.065em) scaleY(1.028)}
+  14%  {transform:translateY(-.145em) scaleY(1.016)}
+  24%  {transform:translateY(.016em)  scaleY(.958)}
+  32%  {transform:translateY(-.038em) scaleY(1.009)}
+  41%  {transform:translateY(0)       scaleY(1)}
+  100% {transform:translateY(0)       scaleY(1)}
 }
 .sec-desc{margin:15px 0 0; color:var(--fg-dim); font-size:17px}
 
@@ -390,6 +495,131 @@ h2 .ch{display:inline-block; opacity:0; transform:translateY(.42em)}
 .p-contact a{transition:color .2s}
 .p-contact a:hover{color:var(--cyan)}
 
+/* --- 卡片上的简介与进入提示 --- */
+.p-brief{margin:16px 0 0; font-size:15px; color:var(--fg-dim); line-height:1.74}
+.p-hint{
+  margin-top:20px; padding-top:16px; border-top:1px dashed var(--line);
+  display:flex; align-items:center; gap:9px;
+  font-family:var(--mono); font-size:12.5px; letter-spacing:.06em;
+  color:var(--fg-mute); transition:color .25s var(--ease);
+}
+.p-hint i{
+  width:16px; height:1px; background:currentColor; position:relative; flex:none;
+  transition:width .3s var(--ease);
+}
+.p-hint i::after{
+  content:""; position:absolute; right:0; top:-2.5px; width:5px; height:5px;
+  border-top:1px solid currentColor; border-right:1px solid currentColor;
+  transform:rotate(45deg);
+}
+.person.a:hover .p-hint{color:var(--cyan)}
+.person.b:hover .p-hint{color:var(--magenta)}
+.person.a:hover .p-hint i{width:26px}
+.person.b:hover .p-hint i{width:26px}
+
+/* 详细内容平时不占版面，只在弹窗里出现；打印时改为展开回卡片，
+   这样纸上仍然是完整简历，不会因为"要点进去看"而丢信息 */
+.p-detail{display:none}
+
+.person{cursor:pointer}
+.person:focus-visible{outline:2px solid var(--cyan); outline-offset:3px}
+
+/* ==================================================================
+   4.5 简历弹窗
+   ================================================================== */
+.modal{
+  position:fixed; inset:0; z-index:90; display:none;
+  padding:28px 20px; align-items:center; justify-content:center;
+}
+.modal.on{display:flex}
+.m-bg{
+  position:absolute; inset:0; background:rgba(3,6,12,.8);
+  -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+  opacity:0; transition:opacity .32s var(--ease);
+}
+.modal.on .m-bg{opacity:1}
+.m-panel{
+  position:relative; width:min(720px,100%); max-height:calc(100vh - 36px);
+  overflow-y:auto; overscroll-behavior:contain;
+  border:1px solid var(--line-strong); border-radius:20px;
+  background:linear-gradient(168deg,#0d1420,#070b12 72%);
+  box-shadow:0 40px 120px -30px rgba(0,0,0,.9);
+  padding:26px 32px 24px;
+  opacity:0; transform:translateY(22px) scale(.975);
+  transition:opacity .34s var(--ease), transform .42s cubic-bezier(.22,1.06,.36,1);
+  scrollbar-width:thin; scrollbar-color:rgba(122,176,255,.3) transparent;
+}
+.modal.on .m-panel{opacity:1; transform:none}
+.m-panel::-webkit-scrollbar{width:8px}
+.m-panel::-webkit-scrollbar-thumb{background:rgba(122,176,255,.26); border-radius:8px}
+.m-panel::before{
+  content:""; position:absolute; inset:0 auto auto 0; height:2px; width:100%;
+  background:linear-gradient(90deg,var(--m-ac),transparent 64%);
+  border-radius:20px 20px 0 0; opacity:.8;
+}
+.m-panel.a{--m-ac:var(--cyan);  --m-ac2:#4f8cff}
+.m-panel.b{--m-ac:var(--magenta); --m-ac2:var(--violet)}
+
+.m-head{display:flex; align-items:center; gap:16px}
+.m-av{
+  width:64px; height:64px; border-radius:18px; flex:none;
+  display:grid; place-items:center;
+  font-family:var(--mono); font-size:26px; font-weight:700; color:#05070c;
+  background:linear-gradient(140deg,var(--m-ac),var(--m-ac2));
+  box-shadow:0 0 30px -8px var(--m-ac);
+}
+.m-name{font-size:24px; font-weight:700; letter-spacing:.02em}
+.m-role{
+  font-family:var(--mono); font-size:13px; color:var(--fg-mute);
+  margin-top:5px; line-height:1.6;
+}
+.m-close{
+  margin-left:auto; align-self:flex-start; flex:none;
+  width:34px; height:34px; display:grid; place-items:center;
+  border-radius:10px; cursor:pointer;
+  background:rgba(255,255,255,.04); border:1px solid var(--line);
+  color:var(--fg-dim); font-size:19px; line-height:1;
+  font-family:var(--mono);
+  transition:background .2s, color .2s, border-color .2s, transform .3s var(--ease);
+}
+.m-close:hover{
+  background:rgba(255,255,255,.09); color:#fff;
+  border-color:var(--line-strong); transform:rotate(90deg);
+}
+.m-body{margin-top:6px}
+.m-body .p-block{margin-top:20px}
+.m-body .p-block h4::before{background:var(--m-ac); box-shadow:0 0 8px var(--m-ac)}
+/* 弹窗里的小节标题比卡片里大一档：卡片上它只是个角标，
+   弹窗里它是把长内容切开的分区，太小就压不住下面十几行。
+   后面接一条渐隐细线，标题和内容才有分层，不会糊成一片。 */
+.m-body .p-block h4{
+  font-size:15.5px; font-weight:700; letter-spacing:.09em;
+  color:#dbe7f7; margin:0 0 13px;
+  text-transform:none;
+}
+.m-body .p-block h4::before{width:5px; height:5px}
+.m-body .p-block h4::after{
+  content:""; flex:1; height:1px; margin-left:2px;
+  background:linear-gradient(90deg,rgba(122,176,255,.22),rgba(122,176,255,0));
+}
+.m-body .ilist li b{color:var(--m-ac); font-weight:600}
+.m-body .ilist{gap:8px}
+.m-body .p-contact{margin-top:20px; padding-top:16px}
+.m-body .p-contact a:hover{color:var(--m-ac)}
+.m-body .ilist li{font-size:15px}
+/* 技能栏在弹窗里排成两列：4 条压成 2 行，省下约 60px，
+   否则加了「实践经历」之后，联系方式会被挤出可视区 */
+.m-body .p-block.skill .ilist{grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 22px}
+.m-body .p-block.skill .ilist li{display:block; font-size:14px; line-height:1.62}
+.m-body .p-block.skill .ilist li .yr{
+  display:inline-block; min-width:0; margin-right:7px; padding-top:0; font-size:11.5px;
+}
+/* 弹窗里每条获奖带一个小徽标，比纯文字更像"奖项" */
+.m-body .ilist li .yr{
+  color:var(--m-ac); opacity:.85; min-width:52px;
+}
+body.no-scroll{overflow:hidden}
+
 /* ==================================================================
    5. 分工
    ================================================================== */
@@ -434,6 +664,14 @@ h2 .ch{display:inline-block; opacity:0; transform:translateY(.42em)}
   background:linear-gradient(90deg,rgba(244,114,208,.16),rgba(244,114,208,.02));
   border-color:rgba(244,114,208,.3); color:#ff9ee0;
 }
+/* 标签只有四个，面板却有 700px 高，左下角会空掉一大块。
+   把总行数钉在底部，空白就有了落脚点，顺带多给一条信息。 */
+.tabs-foot{
+  order:99; margin-top:auto; padding:13px 14px 2px;
+  border-top:1px solid var(--line);
+  font-family:var(--mono); font-size:11.5px; letter-spacing:.09em;
+  color:var(--fg-mute);
+}
 .code-panel{min-width:0; display:flex; flex-direction:column}
 .code-bar{
   display:flex; align-items:center; gap:10px;
@@ -458,8 +696,15 @@ h2 .ch{display:inline-block; opacity:0; transform:translateY(.42em)}
 .copy:hover{color:#ff9ee0; border-color:rgba(244,114,208,.34)}
 .code-body{
   display:grid; grid-template-columns:auto 1fr;
-  overflow:auto; max-height:min(680px,64vh);
-  font-family:var(--mono); font-size:16px; line-height:1.9;
+  overflow:auto; max-height:min(700px,68vh);
+  /* 字体加粗到 500、行高从 1.9 收到 1.82：
+     Consolas 这类系统等宽在 16px 下笔画偏细、行距偏松，深色底上会"发虚"。
+     不做这一步，光换字体名是没用的 —— 大多数机器上本来就只有 Consolas。 */
+  font-family:var(--mono); font-size:16px; line-height:1.82; font-weight:500;
+  /* 关连字：Fira Code / Cascadia Code 会把 -> 合成箭头、!= 合成长斜杠，
+     展示 C 源码时这是误导，读者会以为源码里就长那样 */
+  font-variant-ligatures:none; font-feature-settings:"liga" 0,"calt" 0;
+  -webkit-font-smoothing:antialiased;
   scrollbar-width:thin; scrollbar-color:rgba(122,176,255,.32) transparent;
   overscroll-behavior:contain;
 }
@@ -478,7 +723,7 @@ h2 .ch{display:inline-block; opacity:0; transform:translateY(.42em)}
   user-select:none; white-space:pre;
 }
 .code-body pre{margin:0; padding:16px 20px; overflow:visible}
-.code-body code{font-family:inherit; font-size:inherit; color:#dae5f8; white-space:pre}
+.code-body code{font-family:inherit; font-size:inherit; font-weight:inherit; color:#e6eeff; white-space:pre}
 /* 换文件时内容上浮淡入、行号从左侧滑进 —— 模拟编辑器加载另一份文件 */
 #codeBody.swap{animation:codeIn .34s var(--ease)}
 #gutter.swap{animation:gutIn .34s var(--ease)}
@@ -499,13 +744,17 @@ td .tnum{font-variant-numeric:tabular-nums}
 }
 @keyframes wheel{0%{opacity:0;transform:translateY(0)}30%{opacity:1}100%{opacity:0;transform:translateY(7px)}}
 /* 语法着色 */
-.kw{color:#7dd3fc}
+.kw{color:#7dd3fc; font-weight:600}
 .ty{color:#d8b4fe}
 .fn{color:#c6a6ff}
 .mem{color:#7fe3ff}
 .num{color:#ffb86b}
 .str{color:#8ee6a8}
-.com{color:#8195b3; font-style:italic}
+/* 注释不要斜体：这批注释以中文为主，中文斜体是浏览器合成出来的倾斜，
+   笔画会发虚、结构歪掉，十几行连着看很累。用正体 + 提亮颜色来区分。
+   字重必须压回 400 —— 中文没有 500 这一档，浏览器会把 500 往上取到 Bold，
+   结果注释比代码还黑，主次就反了。 */
+.com{color:#8fa3bf; font-style:normal; font-weight:400}
 .pre{color:#ff9ee0}
 .mac{color:#ffcf6b}
 
@@ -698,16 +947,31 @@ footer{
   h1.title{
     font-size:26pt; -webkit-text-fill-color:#111; color:#111;
     filter:none; background:none; margin:1mm 0 1mm; padding:0;
+    letter-spacing:-.01em;
   }
+  /* 逐字母的霓虹色/发光/弹跳要全部拆掉，否则打出来是一页花的 */
+  h1.title .lt{
+    color:#111 !important; text-shadow:none !important;
+    filter:none !important; animation:none !important;
+    transform:none !important;
+  }
+  h1.title .lt::after{display:none !important}
   .kicker{border-color:#bbb; color:#555; margin-bottom:3mm; font-size:8.5pt; padding:2px 10px}
   .kicker b{color:#111}
   .sub{color:#333; min-height:auto; font-family:var(--sans); font-size:9pt; margin:0 0 3mm}
   .sub .caret{display:none}
   .stats{border-color:#ddd; background:#ddd; margin:3mm 0 0}
   .stat{background:#fff; padding:2mm; opacity:1 !important; transform:none !important; transition:none !important}
-  .stat b{color:#111 !important; font-size:11pt; -webkit-text-fill-color:#111 !important;
-           background:none !important; animation:none !important; filter:none !important; transform:none !important}
-  h2 .ch{opacity:1 !important; transform:none !important; color:#111 !important; transition:none !important}
+  .stat b{font-size:11pt; animation:none !important; transform:none !important}
+  .stat b .dgt{color:#111 !important; -webkit-text-fill-color:#111 !important;
+    text-shadow:none !important; animation:none !important; filter:none !important;
+    transform:none !important; opacity:1 !important}
+  h2 .ch{opacity:1 !important; transform:none !important; translate:none !important;
+    color:#111 !important; transition:none !important; animation:none !important}
+  /* 屏幕上的"点进去看"到纸上就失效了：把详情直接摊开，简介与提示收起来 */
+  .p-brief,.p-hint{display:none !important}
+  .p-detail{display:block !important}
+  .modal{display:none !important}
   .term .ph{display:none !important}
   .stat span{color:#555; font-size:7.5pt}
   .hero-people{display:none !important}
@@ -734,7 +998,8 @@ footer{
   .p-contact span{color:#666}
   .code-wrap{border-color:#ddd; background:#fff; grid-template-columns:1fr; break-inside:avoid}
   .code-bar{background:#f6f6f6; border-bottom-color:#ddd}
-  .code-body{max-height:none; background:#fbfbfb; font-size:8.2pt; line-height:1.48}
+  .code-body{max-height:none; background:#fbfbfb; font-size:8.2pt; line-height:1.48; font-weight:400}
+  .kw{font-weight:600}
   .gutter{background:#f2f2f2; color:#aaa; border-right-color:#ddd; font-size:inherit; line-height:inherit}
   .code-body code{color:#222}
   .kw,.ty,.fn{color:#0b5cad} .num{color:#a15c00} .str{color:#0a7a3d}
@@ -827,12 +1092,28 @@ footer{
   .code-tabs{
     flex-direction:row; overflow-x:auto; border-right:0;
     border-bottom:1px solid var(--line); padding:10px;
+    scrollbar-width:none;
   }
-  .code-tabs button{white-space:nowrap; flex:none}
+  .code-tabs::-webkit-scrollbar{display:none}
+  /* 横排时总行数那行没有容身之处，还会把按钮挤出去，直接收掉 */
+  .code-tabs .tabs-foot{display:none}
+  .code-tabs button{white-space:nowrap; flex:none; padding:10px 12px; font-size:14px}
   .code-body{max-height:440px; font-size:14.5px}
   .nav-links{display:none}
   .stats{grid-template-columns:1fr 1fr}
   .bar-row{grid-template-columns:68px 1fr auto; gap:10px}
+  /* 手机上弹窗走全屏，别在窄屏里再套一层圆角卡片 */
+  .modal{padding:0}
+  .m-panel{
+    width:100%; max-height:100%; height:100%;
+    border-radius:0; border:0; padding:22px 20px 30px;
+  }
+  .m-panel::before{border-radius:0}
+  .m-head{gap:13px}
+  .m-av{width:54px; height:54px; border-radius:15px; font-size:22px}
+  .m-name{font-size:21px}
+  .m-role{font-size:12.5px}
+  .m-body .ilist li{font-size:14.5px}
 }
 @media screen and (max-width:520px){
   body{font-size:16px}
@@ -845,6 +1126,10 @@ footer{
   *{animation:none !important; transition:none !important}
   .reveal{opacity:1; transform:none}
   html{scroll-behavior:auto}
+  /* 这两个的"可见"状态本来是动画跑出来的，动画一关必须手动落到终态，
+     否则标题和数字会永远停在 opacity:0 / 下移 .46em 的初始位置 */
+  h2 .ch{opacity:1 !important; translate:none !important; transform:none !important}
+  .stat b .dgt{opacity:1 !important; transform:none !important}
 }
 </style>
 </head>
@@ -880,11 +1165,11 @@ footer{
     </div>
 
     <div class="hero-people reveal" data-d="4">
-      <div class="chip">
+      <div class="chip" data-modal="a" tabindex="0" role="button" aria-label="查看梁国豪的详细简历">
         <div class="av">梁</div>
         <div><div class="nm">梁国豪</div><div class="rl">需求分析 · 核心实现</div></div>
       </div>
-      <div class="chip">
+      <div class="chip" data-modal="b" tabindex="0" role="button" aria-label="查看古添威的详细简历">
         <div class="av">古</div>
         <div><div class="nm">古添威</div><div class="rl">文档撰写 · 测试验收</div></div>
       </div>
@@ -905,7 +1190,8 @@ footer{
   </div>
 
   <div class="people">
-    <article class="person a reveal" data-tilt>
+    <article class="person a reveal" data-tilt data-modal="a" tabindex="0" role="button"
+             aria-label="查看梁国豪的详细简历">
       <div class="p-head">
         <div class="p-av">梁</div>
         <div>
@@ -913,42 +1199,65 @@ footer{
           <div class="p-role">2025 级 · 计算机科学与技术 · 核心开发</div>
         </div>
       </div>
+
+      <p class="p-brief">负责需求分析与核心程序实现，AlgoLab 终端可视化引擎的主要作者：4887 行纯 C、四种搜索算法、三平台零编译警告。</p>
+
       <div class="p-meta">
         <span class="tag hi">C / C++</span>
         <span class="tag hi">Java</span>
         <span class="tag v">MySQL</span>
-        <span class="tag v">Agent 开发工具</span>
-        <span class="tag v">VS Code</span>
-        <span class="tag v">Dev-C++</span>
+        <span class="tag v">Coze 智能体</span>
+        <span class="tag v">算法竞赛</span>
       </div>
 
-      <div class="p-block">
-        <h4>获奖情况</h4>
-        <ul class="ilist">
-          <li><span class="yr">2026</span><span>全国大学生数学建模竞赛 <b>广东省赛区三等奖</b></span></li>
-          <li><span class="yr">2025</span><span>蓝桥杯全国软件和信息技术专业人才大赛 <b>软件赛校赛三等奖</b></span></li>
-          <li><span class="yr">2025</span><span>中国高校计算机大赛 团体程序设计天梯赛 <b>校赛三等奖</b></span></li>
-        </ul>
-      </div>
+      <div class="p-hint">点击查看详细简历 <i></i></div>
 
-      <div class="p-block">
-        <h4>技能方向</h4>
-        <ul class="ilist">
-          <li><span class="yr">语言</span><span>C / C++、Java</span></li>
-          <li><span class="yr">数据库</span><span>MySQL</span></li>
-          <li><span class="yr">工具</span><span>熟练使用 Agent 开发工具，熟悉 VS Code、Dev-C++ 开发环境</span></li>
-          <li><span class="yr">方向</span><span>全栈软件开发、<b>AI 算法工程落地</b></span></li>
-        </ul>
-      </div>
+      <div class="p-detail">
+        <div class="p-block">
+          <h4>获奖情况</h4>
+          <ul class="ilist">
+            <li><span class="yr">2026</span><span>全国大学生数学建模竞赛 <b>广东省赛区三等奖</b></span></li>
+            <li><span class="yr">2025</span><span>蓝桥杯全国软件和信息技术专业人才大赛 <b>软件赛校赛三等奖</b></span></li>
+            <li><span class="yr">2025</span><span>中国高校计算机大赛 团体程序设计天梯赛 <b>校赛三等奖</b></span></li>
+          </ul>
+        </div>
 
-      <div class="p-contact">
-        <div><span>email </span><a href="mailto:qq1517283365@gmail.com">qq1517283365@gmail.com</a></div>
-        <div><span>phone </span>18922782170</div>
-        <div><span>school </span>湛江科技学院 · 计算机工程学院</div>
+        <div class="p-block">
+          <h4>项目经历</h4>
+          <ul class="ilist">
+            <li><span class="yr">2025</span><span><b>AlgoLab · 终端算法可视化实验室</b>（数据结构课程设计）：独立完成 Kruskal 迷宫生成、四种搜索算法、256 色终端渲染与双缓冲输出；定义 <b>AlScene</b> 快照契约，使渲染层只消费数据、不侵入算法逻辑，两端可并行推进。</span></li>
+            <li><span class="yr">要点</span><span>用邻接表而非邻接矩阵（节点上限 6561，矩阵要 3.7 MB）；A* 与 Dijkstra 共用同一份堆实现，仅替换入堆键值。</span></li>
+          </ul>
+        </div>
+
+        <div class="p-block">
+          <h4>实践与训练</h4>
+          <ul class="ilist">
+            <li><span class="yr">算法</span><span>蓝桥杯、团体程序设计天梯赛备赛训练：以 <b>模拟、枚举、字符串、数据结构、搜索算法</b> 为主线持续刷题，习惯先写暴力解再逐层优化；这套方法后来直接用在了 AlgoLab 的四种搜索算法与边界用例设计上。</span></li>
+            <li><span class="yr">2025</span><span><b>Coze 扣子智能体搭建</b>：用工作流、插件与知识库组合搭建对话式智能体，完成提示词调优、多轮上下文设计与效果回归。</span></li>
+          </ul>
+        </div>
+
+        <div class="p-block skill">
+          <h4>技能方向</h4>
+          <ul class="ilist">
+            <li><span class="yr">语言</span><span>C / C++、Java</span></li>
+            <li><span class="yr">数据库</span><span>MySQL</span></li>
+            <li><span class="yr">工具</span><span>Agent 工具、Coze、VS Code、Dev-C++</span></li>
+            <li><span class="yr">方向</span><span>全栈软件开发、<b>AI 算法工程落地</b></span></li>
+          </ul>
+        </div>
+
+        <div class="p-contact">
+          <div><span>email </span><a href="mailto:qq1517283365@gmail.com">qq1517283365@gmail.com</a></div>
+          <div><span>phone </span>18922782170</div>
+          <div><span>school </span>湛江科技学院 · 计算机工程学院</div>
+        </div>
       </div>
     </article>
 
-    <article class="person b reveal" data-d="1" data-tilt>
+    <article class="person b reveal" data-d="1" data-tilt data-modal="b" tabindex="0" role="button"
+             aria-label="查看古添威的详细简历">
       <div class="p-head">
         <div class="p-av">古</div>
         <div>
@@ -956,35 +1265,60 @@ footer{
           <div class="p-role">2025 级 · 计算机科学与技术 · 文档与测试</div>
         </div>
       </div>
+
+      <p class="p-brief">负责项目文档、测试与交付规范：把算法输出逐项核对成可复现的证据，让每一句结论都能落到具体数字上。</p>
+
       <div class="p-meta">
         <span class="tag hi">C 语言</span>
+        <span class="tag v">Linux</span>
         <span class="tag hi">AI 辅助开发</span>
         <span class="tag v">Office 套件</span>
-        <span class="tag v">专业文档排版</span>
-        <span class="tag v">项目测试</span>
+        <span class="tag v">文档排版</span>
       </div>
 
-      <div class="p-block">
-        <h4>获奖情况</h4>
-        <ul class="ilist">
-          <li><span class="yr">2026.12</span><span><b>国家励志奖学金</b> · 国家级</span></li>
-          <li><span class="yr">2026.05</span><span>中国大学生计算机设计大赛 · <b>省级</b></span></li>
-        </ul>
-      </div>
+      <div class="p-hint">点击查看详细简历 <i></i></div>
 
-      <div class="p-block">
-        <h4>技能方向</h4>
-        <ul class="ilist">
-          <li><span class="yr">语言</span><span>C 语言</span></li>
-          <li><span class="yr">工具</span><span>熟练使用 AI 辅助开发工具，精通 Office 套件、<b>专业文档排版</b></span></li>
-          <li><span class="yr">方向</span><span>软件开发、项目文档管理与质量把控</span></li>
-        </ul>
-      </div>
+      <div class="p-detail">
+        <div class="p-block">
+          <h4>获奖情况</h4>
+          <ul class="ilist">
+            <li><span class="yr">2026.12</span><span><b>国家励志奖学金</b> · 国家级</span></li>
+            <li><span class="yr">2026.05</span><span>中国大学生计算机设计大赛 · <b>省级</b></span></li>
+          </ul>
+        </div>
 
-      <div class="p-contact">
-        <div><span>email </span><a href="mailto:2237253352@qq.com">2237253352@qq.com</a></div>
-        <div><span>phone </span>18856789999</div>
-        <div><span>school </span>湛江科技学院 · 计算机工程学院</div>
+        <div class="p-block">
+          <h4>项目经历</h4>
+          <ul class="ilist">
+            <li><span class="yr">2025</span><span><b>AlgoLab · 终端算法可视化实验室</b>（数据结构课程设计）：负责设计报告与用户手册撰写，整理四种算法的时间/空间复杂度对照表；建立测试清单，逐格核对四段演示录像与算法输出的对应关系。</span></li>
+            <li><span class="yr">要点</span><span>统一全项目术语与图示规范，把「迷宫生成 — 搜索 — 回溯」三段流程画成统一图例，报告与程序界面用同一套配色。</span></li>
+          </ul>
+        </div>
+
+        <div class="p-block">
+          <h4>实践经历</h4>
+          <ul class="ilist">
+            <li><span class="yr">校内</span><span><b>院团委</b>：参与学院团学活动的组织与执行，负责通知传达、材料整理与活动记录，长期与不同班级对接。</span></li>
+            <li><span class="yr">2026</span><span><b>挑战杯项目打磨</b>：参与项目书的多轮修订，从选题背景、技术路线到答辩材料逐版收紧表述，把「做了什么」改写成「解决了什么问题」。</span></li>
+            <li><span class="yr">课程</span><span><b>Linux 操作系统</b>：系统学习进程、文件系统与权限模型，能在终端环境下完成 C 程序的编译、调试与脚本编写。</span></li>
+          </ul>
+        </div>
+
+        <div class="p-block skill">
+          <h4>技能方向</h4>
+          <ul class="ilist">
+            <li><span class="yr">语言</span><span>C 语言</span></li>
+            <li><span class="yr">系统</span><span>Linux 常用命令与权限管理，终端下编译调试</span></li>
+            <li><span class="yr">工具</span><span>AI 辅助开发工具、Office 套件、<b>专业文档排版</b></span></li>
+            <li><span class="yr">方向</span><span>软件开发、项目文档管理与质量把控</span></li>
+          </ul>
+        </div>
+
+        <div class="p-contact">
+          <div><span>email </span><a href="mailto:2237253352@qq.com">2237253352@qq.com</a></div>
+          <div><span>phone </span>18856789999</div>
+          <div><span>school </span>湛江科技学院 · 计算机工程学院</div>
+        </div>
       </div>
     </article>
   </div>
@@ -1028,11 +1362,11 @@ footer{
   <div class="sec-head reveal">
     <div class="sec-idx">03 / SOURCE</div>
     <h2>核心代码</h2>
-    <p class="sec-desc">从 4887 行源码里挑出的四段主干。点击左侧标签切换，代码区可用鼠标滚轮直接滚动，右上角一键复制。</p>
+    <p class="sec-desc">四种算法的核心循环，从 <code style="font-size:14px;color:var(--amber)">algo.c</code> 原样摘出，注释为讲解重写过。点击左侧标签切换，代码区可用鼠标滚轮滚动，右上角一键复制。</p>
   </div>
 
   <div class="code-wrap reveal">
-    <aside class="code-tabs" id="tabs"></aside>
+    <aside class="code-tabs" id="tabs"><div class="tabs-foot" id="tabsFoot"></div></aside>
     <div class="code-panel">
       <div class="code-bar">
         <span class="dots"><i></i><i></i><i></i></span>
@@ -1191,6 +1525,22 @@ footer{
 
 </main>
 
+<!-- ============ 简历弹窗 ============ -->
+<div class="modal" id="pModal" role="dialog" aria-modal="true" aria-labelledby="pModalName" aria-hidden="true">
+  <div class="m-bg" data-close></div>
+  <div class="m-panel a" id="pModalPanel">
+    <div class="m-head">
+      <div class="m-av" id="pModalAv">梁</div>
+      <div>
+        <div class="m-name" id="pModalName">梁国豪</div>
+        <div class="m-role" id="pModalRole">2025 级 · 计算机科学与技术</div>
+      </div>
+      <button class="m-close" id="pModalClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="m-body" id="pModalBody"></div>
+  </div>
+</div>
+
 <footer>
   <div class="foot">
     <div>
@@ -1210,7 +1560,14 @@ footer{
   </div>
 </footer>
 
-<script id="snippets" type="application/json">[{"tag": "并查集 + Kruskal", "title": "迷宫生成", "file": "world_generate()", "code": "    /* 2. 枚举所有「相邻格子对」，每条对应中间的一堵墙 */\n    cells     = w->rows * w->cols;\n    max_edges = w->rows * (w->cols - 1) + (w->rows - 1) * w->cols;\n    ea        = (int *)al_xmalloc(sizeof(int) * (size_t)(max_edges > 0 ? max_edges : 1));\n    eb        = (int *)al_xmalloc(sizeof(int) * (size_t)(max_edges > 0 ? max_edges : 1));\n\n    for (r = 0; r < w->rows; ++r) {\n        for (c = 0; c < w->cols; ++c) {\n            int id = r * w->cols + c;\n            if (c + 1 < w->cols) {\n                ea[edge_count] = id;\n                eb[edge_count] = id + 1;\n                edge_count += 1;\n            }\n            if (r + 1 < w->rows) {\n                ea[edge_count] = id;\n                eb[edge_count] = id + w->cols;\n                edge_count += 1;\n            }\n        }\n    }\n\n    /* 3. Fisher-Yates 打乱边的处理顺序，保证生成结果随机但可复现 */\n    rng_seed(&rng, w->seed);\n    perm = (int *)al_xmalloc(sizeof(int) * (size_t)(edge_count > 0 ? edge_count : 1));\n    for (i = 0; i < edge_count; ++i) {\n        perm[i] = i;\n    }\n    rng_shuffle(&rng, perm, edge_count);\n\n    /* 4. Kruskal：仅当两格分属不同集合时拆墙，避免成环（生成树） */\n    dsu_init(&dsu, cells);\n    for (i = 0; i < edge_count; ++i) {\n        int e  = perm[i];\n        int a  = ea[e];\n        int b  = eb[e];\n        if (!dsu_union(&dsu, a, b)) {\n            continue;\n        }\n        {\n            int ra = a / w->cols, ca = a % w->cols;\n            int rb = b / w->cols, cb = b % w->cols;\n            w->wall[world_idx(w, ra + rb + 1, ca + cb + 1)] = 0;\n        }\n    }"}, {"tag": "队列 + 分层扩散", "title": "BFS 广度优先", "file": "run_bfs()", "code": "static void run_bfs(AlCtx *c)\n{\n    AlQueue q;\n    int     u;\n\n    queue_init(&q, c->n);\n    c->state[c->start] = ST_OPEN;\n    c->dist[c->start]  = 0;\n    (void)queue_push(&q, c->start);\n\n    while (queue_pop(&q, &u)) {\n        int e;\n\n        if (c->state[u] == ST_CLOSED) {\n            continue;\n        }\n        c->state[u]  = ST_CLOSED;\n        c->order[u]  = c->visited;\n        c->visited  += 1;\n        c->cur       = u;\n        c->ops      += 1;\n        c->open_count = queue_size(&q);\n\n        if (u == c->goal) {\n            c->found = 1;\n            break;\n        }\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            if (c->state[v] == ST_UNSEEN) {\n                c->state[v] = ST_OPEN;\n                c->dist[v]  = c->dist[u] + 1; /* BFS 按步数分层 */\n                c->prev[v]  = u;\n                (void)queue_push(&q, v);\n                c->ops += 1;\n            }\n        }\n        ctx_maybe_emit(c);\n    }\n    queue_free(&q);\n}\n"}, {"tag": "二叉堆 + 曼哈顿启发", "title": "A* 启发式搜索", "file": "run_best_first()", "code": "static void run_best_first(AlCtx *c, int use_astar)\n{\n    AlHeap     h;\n    AlHeapItem it;\n\n    heap_init(&h, c->n * 2);\n    c->dist[c->start]  = 0;\n    c->state[c->start] = ST_OPEN;\n    heap_push(&h, c->start, use_astar ? hcost(c, c->start) : 0);\n\n    while (heap_pop(&h, &it)) {\n        int u = it.node;\n        int e;\n        long long key_now;\n\n        c->ops += 1;\n        if (c->state[u] == ST_CLOSED) {\n            continue;\n        }\n        key_now = c->dist[u] + (use_astar ? hcost(c, u) : 0);\n        if (it.key > key_now) {\n            continue; /* 懒删除：过期条目直接丢弃 */\n        }\n\n        c->state[u]    = ST_CLOSED;\n        c->order[u]    = c->visited;\n        c->visited    += 1;\n        c->cur         = u;\n        c->open_count  = heap_size(&h);\n\n        if (u == c->goal) {\n            c->found = 1;\n            break;\n        }\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            int w = c->w->g.edges[e].w;\n\n            if (c->state[v] == ST_CLOSED) {\n                continue;\n            }\n            if (c->dist[u] + w < c->dist[v]) {\n                c->dist[v]  = c->dist[u] + w;\n                c->prev[v]  = u;\n                c->state[v] = ST_OPEN;\n                heap_push(&h, v, c->dist[v] + (use_astar ? hcost(c, v) : 0));\n                c->ops += 1;\n            }\n        }\n        ctx_maybe_emit(c);\n    }\n\n    c->ops += h.push_cnt + h.pop_cnt + h.sift_cnt;\n    heap_free(&h);\n}\n\n/* ------------------------------------------------------------------ */\n/* 对外接口                                                            */\n/* ------------------------------------------------------------------ */\nconst char *algo_name(AlgoKind kind)\n{\n    switch (kind) {\n    case ALGO_BFS:      return \"广度优先搜索\";\n    case ALGO_DFS:      return \"深度优先搜索\";\n    case ALGO_DIJKSTRA: return \"带权最短路\";\n    case ALGO_ASTAR:    return \"启发式最短路\";\n    default:            return \"未知算法\";\n    }\n}\n\nconst char *algo_short(AlgoKind kind)\n\n    /* ── 以下省略：由 f = g + h 入堆、记录 prev、回溯生成路径 ── */"}, {"tag": "逐格 diff + 段合并", "title": "差异刷新", "file": "cell_same() / emit_run()", "code": "static int cell_same(const AlCell *a, const AlCell *b)\n{\n    if (a->flag != b->flag || a->fg != b->fg || a->bg != b->bg) {\n        return 0;\n    }\n    return (a->u[0] == b->u[0] && a->u[1] == b->u[1]\n            && a->u[2] == b->u[2] && a->u[3] == b->u[3]);\n}\n\n/**\n * @brief 把 y 行 [x0, x1] 这一段格子写进输出缓冲。\n *\n * 段首若是宽字符的「次格」，要往前退一格到它的首格，否则会把一个汉字\n * 从中间切开，终端上就是半截乱码；段内的次格则必须跳过不写 —— 写宽字符\n * 时光标自己会占掉两列，再补一个空格就会把整行往右推一格。\n */\nstatic void emit_run(AlFrame *f, int y, int x0, int x1)\n{\n    char tmp[64];\n    int  n;\n    int  x;\n\n    if (x0 > 0 && f->cells[(size_t)y * f->w + x0].flag == 2) {\n        x0 -= 1;\n    }\n    n = snprintf(tmp, sizeof(tmp), \"\\033[%d;%dH\", y + 1, x0 + 1);\n    buf_append(f, tmp, (size_t)n);\n    f->cur_fg = -1;\n    f->cur_bg = -1;\n\n    for (x = x0; x <= x1; ++x) {\n        const AlCell *c = &f->cells[(size_t)y * f->w + x];\n\n        if (c->flag == 2) {\n            continue;\n        }\n        if ((int)c->fg != f->cur_fg || (int)c->bg != f->cur_bg) {\n            n = snprintf(tmp, sizeof(tmp), \"\\033[38;5;%dm\\033[48;5;%dm\",\n                         (int)c->fg, (int)c->bg);\n            buf_append(f, tmp, (size_t)n);\n            f->cur_fg = (int)c->fg;\n            f->cur_bg = (int)c->bg;\n        }\n        if (c->u[0] == 0) {\n            buf_append(f, \" \", 1);\n        } else {\n            buf_append(f, c->u, strlen(c->u));\n        }\n    }\n}\n\n/** @brief 整行重写：定位到行首铺满一行，再用 ESC[K 抹掉行尾残影。 */\nstatic void emit_line(AlFrame *f, int y)\n{\n    emit_run(f, y, 0, f->w - 1);\n    buf_append(f, \"\\033[K\", 3);\n}\n"}]</script>
+<script id="snippets" type="application/json">
+[
+{"tag": "队列 · 分层扩散", "title": "BFS 广度优先", "file": "algo.c · run_bfs()", "code": "/* BFS：队列驱动，按「步数」一层一层往外扩。\n * 队列先进先出，先出队的一定不比后出队的层数深 ——\n * 所以第一次碰到终点时，手里这条就是步数最少的路径。 */\nstatic void run_bfs(AlCtx *c)\n{\n    AlQueue q;\n    int u, e;\n\n    queue_init(&q, c->n);         /* 容量 = 节点数，每节点最多入队一次 */\n    c->state[c->start] = ST_OPEN;\n    c->dist[c->start]  = 0;\n    queue_push(&q, c->start);\n\n    while (queue_pop(&q, &u)) {\n        if (c->state[u] == ST_CLOSED) { continue; }   /* 旧条目，丢掉 */\n\n        c->state[u] = ST_CLOSED;\n        c->order[u] = c->visited;  /* 扩展序号，渲染层靠它分四档蓝 */\n        c->visited += 1;\n        c->cur      = u;           /* 当前扩展格，画面上高亮的那一格 */\n        c->open_count = queue_size(&q);\n\n        if (u == c->goal) { c->found = 1; break; }    /* 出队即最优 */\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            if (c->state[v] == ST_UNSEEN) {           /* 只从未访问入队 → O(V+E) */\n                c->state[v] = ST_OPEN;\n                c->dist[v]  = c->dist[u] + 1;         /* 记步数，不看地形代价 */\n                c->prev[v]  = u;                      /* 前驱指针，回溯路径用 */\n                queue_push(&q, v);\n            }\n        }\n        ctx_maybe_emit(c);         /* 交给渲染层刷一帧 */\n    }\n    queue_free(&q);\n}"},
+{"tag": "栈 · 深度优先", "title": "DFS 深度优先", "file": "algo.c · run_dfs()", "code": "/* DFS：栈驱动。和 BFS 只差两处（标了 ① ②），性质却完全不同：\n * 沿着一条路钻到底，撞死胡同才退回来。 */\nstatic void run_dfs(AlCtx *c)\n{\n    AlStack s;\n    int u, e;\n\n    stack_init(&s, c->n);                  /* ① 容器从队列换成栈 */\n    c->state[c->start] = ST_OPEN;\n    c->dist[c->start]  = 0;\n    stack_push(&s, c->start);\n\n    while (stack_pop(&s, &u)) {            /* ② 后进先出 → 往深处走 */\n        if (c->state[u] == ST_CLOSED) { continue; }\n\n        c->state[u] = ST_CLOSED;\n        c->order[u] = c->visited;\n        c->visited += 1;\n        c->cur      = u;\n        c->open_count = stack_size(&s);\n\n        if (u == c->goal) { c->found = 1; break; }\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            if (c->state[v] == ST_UNSEEN) {\n                c->state[v] = ST_OPEN;\n                c->dist[v]  = c->dist[u] + 1;\n                c->prev[v]  = u;           /* 首次发现就固定前驱，路径无环 */\n                stack_push(&s, v);\n            }\n        }\n        ctx_maybe_emit(c);\n    }\n    stack_free(&s);\n}\n\n/* 注意 prev 是在「首次发现」时固定的，而 DFS 的首次发现并不代表\n * 离起点最近 —— 所以回溯出的路径既不最短、代价也不最优。\n * 同一张 14×26 迷宫实测：BFS 85 步 / 代价 158，DFS 253 步 / 代价 530。 */"},
+{"tag": "二叉堆 · 无启发", "title": "Dijkstra 最短路", "file": "algo.c · run_best_first()", "code": "/* Dijkstra：二叉堆驱动。出堆依据从「层数」换成「累计代价 g」，\n * 于是能处理带权地形（沙地 2 / 泥地 4 / 水洼 7）。 */\nstatic void run_best_first(AlCtx *c, int use_astar)  /* Dijkstra 传 0 */\n{\n    AlHeap h;\n    AlHeapItem it;\n\n    heap_init(&h, c->n * 2);\n    c->dist[c->start]  = 0;\n    c->state[c->start] = ST_OPEN;\n    heap_push(&h, c->start, use_astar ? hcost(c, c->start) : 0);\n\n    while (heap_pop(&h, &it)) {\n        int u = it.node, e;\n\n        if (c->state[u] == ST_CLOSED) { continue; }\n\n        /* 懒删除：dist 改小后堆里的旧条目没删，出堆时对不上就丢弃。\n           比 decrease-key 简单，代价是堆里会积一批废物。 */\n        if (it.key > c->dist[u] + (use_astar ? hcost(c, u) : 0)) { continue; }\n\n        c->state[u]   = ST_CLOSED;\n        c->order[u]   = c->visited;\n        c->visited   += 1;\n        c->cur        = u;\n        c->open_count = heap_size(&h);\n\n        if (u == c->goal) { c->found = 1; break; }\n\n        for (e = c->w->g.head[u]; e != -1; e = c->w->g.edges[e].next) {\n            int v = c->w->g.edges[e].to;\n            int w = c->w->g.edges[e].w;\n\n            if (c->state[v] == ST_CLOSED) { continue; }\n\n            if (c->dist[u] + w < c->dist[v]) {      /* 松弛：发现更便宜的走法 */\n                c->dist[v] = c->dist[u] + w;\n                c->prev[v] = u;\n                heap_push(&h, v, c->dist[v] + (use_astar ? hcost(c, v) : 0));\n            }\n        }\n        ctx_maybe_emit(c);\n    }\n    heap_free(&h);\n}"},
+{"tag": "二叉堆 + 曼哈顿启发", "title": "A* 启发式搜索", "file": "algo.c · hcost()", "code": "/* A*：堆的 key 从 g 换成 f = g + h，h 是对「还差多远」的估计。\n * 这里取曼哈顿距离：4 邻接、每步至少走 1 格，所以 h 永远不超过\n * 真实剩余距离（可采纳）—— A* 找到的解因此仍是最优解，\n * 只是扩展得更集中。 */\nstatic long long hcost(const AlCtx *c, int node)\n{\n    int r1, c1, r2, c2;\n\n    world_rc(c->w, node,    &r1, &c1);   /* 节点编号 → 网格行列 */\n    world_rc(c->w, c->goal, &r2, &c2);\n    return (long long)((r1 > r2 ? r1 - r2 : r2 - r1) +\n                       (c1 > c2 ? c1 - c2 : c2 - c1));\n}\n\n/* 搜索主循环与 Dijkstra 完全共用 run_best_first，\n   差别只在入堆时把「g」换成「g + h」： */\nheap_push(&h, c->start, hcost(c, c->start));\nheap_push(&h, v,        c->dist[v] + hcost(c, v));\n\n/* 那为什么在这张迷宫上 A* 只比 Dijkstra 少扩展 13%？\n   窄通道把曼哈顿距离截断得厉害：直线 20 格，实际要绕 60 步，\n   h 严重低估，启发信息几乎退化成 0，A* 就慢慢退回 Dijkstra 的行为。\n   启发式好不好用，取决于环境有多开阔。 */"}
+]
+</script>
 
 <script>
 (function () {
@@ -1338,7 +1695,7 @@ footer{
     for (k = 1; k <= lines; k++) { g += k + '\n'; }
     gutterEl.textContent = g;
 
-    fnameEl.textContent = s.file + '  ·  ' + lines + ' 行';
+    fnameEl.textContent = s.file + '   (' + lines + ' 行)';
     if (scrollBox) { scrollBox.scrollTop = 0; }
 
     /* 先移除再强制回流，否则同一个类名连着加不会重启动画 */
@@ -1366,6 +1723,15 @@ footer{
       tabsEl.appendChild(b);
     }
     if (data.length) { renderCode(0); }
+
+    var foot = document.getElementById('tabsFoot');
+    if (foot) {
+      var total = 0;
+      for (i = 0; i < data.length; i++) {
+        total += data[i].code.split('\n').length;
+      }
+      foot.textContent = data.length + ' 段 · 共 ' + total + ' 行';
+    }
   })();
 
   /* 复制：file:// 下 navigator.clipboard 不可用，用 textarea 兜底 */
@@ -1509,9 +1875,72 @@ footer{
     }
   })();
 
+  /* 数字拆成单字：既为了跳动，也让辉光能逐字错峰。
+     位数按目标值定死，计数中左侧补零 —— 像仪表盘，而且宽度从头到尾不变，
+     四张卡不会因为位数从 1 位涨到 4 位而左右抖。 */
+  function hexRgb(h) {
+    h = (h || '').trim();
+    var m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(h), i;
+    if (m) {
+      var o = [];
+      for (i = 1; i <= 3; i++) { o.push(parseInt(m[i] + m[i], 16)); }
+      return o;
+    }
+    m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h);
+    if (m) { return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)]; }
+    return [255, 255, 255];
+  }
+  function digitsOf(el, target) {
+    var n = String(target).length, i;
+    if (el.getAttribute('data-n') !== String(n)) {
+      var c1 = [56, 225, 255], c2 = [167, 139, 250];
+      try {
+        var cs = getComputedStyle(el.parentNode);
+        c1 = hexRgb(cs.getPropertyValue('--c1'));
+        c2 = hexRgb(cs.getPropertyValue('--c2'));
+      } catch (e) {}
+      el.textContent = '';
+      el.setAttribute('data-n', String(n));
+      for (i = 0; i < n; i++) {
+        var sp = document.createElement('span');
+        sp.className = 'dgt';
+        sp.style.setProperty('--i', i);
+        var k = (n > 1) ? i / (n - 1) : 0;
+        var r = Math.round(c1[0] + (c2[0] - c1[0]) * k);
+        var g = Math.round(c1[1] + (c2[1] - c1[1]) * k);
+        var b = Math.round(c1[2] + (c2[2] - c1[2]) * k);
+        sp.style.setProperty('--dg', 'rgba(' + r + ',' + g + ',' + b + ',.5)');
+        /* 纯色比原来的渐变更暗（渐变里有 #fff 高光），往白里掺一点补亮度，
+           色相差异还在，但在深底上不至于发灰 */
+        r = Math.round(r + (255 - r) * .34);
+        g = Math.round(g + (255 - g) * .34);
+        b = Math.round(b + (255 - b) * .34);
+        sp.style.setProperty('--dc', 'rgb(' + r + ',' + g + ',' + b + ')');
+        el.appendChild(sp);
+      }
+    }
+    return el.children;
+  }
+  function paint(el, val) {
+    var dg = el.children, s = String(val), i;
+    while (s.length < dg.length) { s = '0' + s; }
+    for (i = 0; i < dg.length; i++) {
+      if (dg[i].textContent !== s.charAt(i)) { dg[i].textContent = s.charAt(i); }
+    }
+  }
+
   function countUp(el) {
     var target = parseInt(el.getAttribute('data-count'), 10) || 0;
-    if (reduce) { el.textContent = target; return; }
+    /* 只有首屏那四条大数字拆字跳动。表格里的数字保持整串 ——
+       十几格同时弹跳会让人没法读数，那里只要滚动到位就够了。 */
+    var fancy = (el.tagName === 'B');
+    if (fancy) { digitsOf(el, target); }
+
+    function write(v) {
+      if (fancy) { paint(el, v); } else { el.textContent = v; }
+    }
+
+    if (reduce) { write(target); return; }
     /* 目标是 0 的那个（0 编译警告）反过来从 9 掉下来：
        0 → 0 滚起来什么也看不见，倒着掉才有「归零」的意思 */
     var from = (target === 0) ? 9 : 0;
@@ -1521,19 +1950,20 @@ footer{
 
     function land() {
       el.classList.remove('counting');
-      el.classList.add('pop');
-      setTimeout(function () { el.classList.remove('pop'); }, 720);
+      if (!fancy) { return; }
+      el.classList.add('settle');
+      setTimeout(function () { el.classList.remove('settle'); }, 980);
     }
     function step(t) {
       if (window.__freeze) {
-        el.textContent = target;
+        write(target);
         el.classList.remove('counting');
-        el.classList.remove('pop');
+        el.classList.remove('settle');
         return;
       }
       var p = Math.min(1, (t - start) / dur);
       var e = 1 - Math.pow(1 - p, 3);
-      el.textContent = Math.round(from + (target - from) * e);
+      write(Math.round(from + (target - from) * e));
       if (p < 1) { requestAnimationFrame(step); } else { land(); }
     }
     requestAnimationFrame(step);
@@ -1593,9 +2023,12 @@ footer{
     window.__freeze = true;
     var els = [].slice.call(document.querySelectorAll('[data-count]')), i;
     for (i = 0; i < els.length; i++) {
-      els[i].textContent = els[i].getAttribute('data-count');
+      var tgt = els[i].getAttribute('data-count');
+      /* 已经拆成单字的走 paint，别用 textContent 把 span 结构拍平 */
+      if (els[i].children.length) { paint(els[i], tgt); }
+      else { els[i].textContent = tgt; }
       els[i].classList.remove('counting');
-      els[i].classList.remove('pop');
+      els[i].classList.remove('settle');
     }
     var t = document.getElementById('typer');
     if (t) {
@@ -1927,18 +2360,79 @@ footer{
   })();
 
   /* ================================================================
-     十二、大标题渐变随鼠标漂移
-     只改 background-position，不动文字颜色，background-clip 才不会被破坏。
+     十二、大标题：拆成单个字母 + 光标扫过逐个点亮
+     用 offsetLeft 而不是 getBoundingClientRect 取水平位置：动画用的是
+     transform，不改布局盒子，所以 offsetLeft 是稳定的，可以在初始化时
+     算一次就缓存下来，mousemove 里只读不算。
      ================================================================ */
-  (function titleFollow() {
+  (function titleLetters() {
     var h = document.getElementById('bigTitle');
-    if (!h || reduce) { return; }
-    if (window.matchMedia('(pointer: coarse)').matches) { return; }
+    if (!h) { return; }
+
+    /* 青 → 紫 → 粉，与全站配色同一条色相轴 */
+    var COLORS = ['#38e1ff', '#4fd8ff', '#7cc4ff', '#a78bfa',
+                  '#c084fc', '#f472d0', '#ff9ee0'];
+    var txt = (h.textContent || '').replace(/\s+/g, '');
+    var spans = [], offs = [], i, s;
+
+    h.setAttribute('aria-label', txt);
+    h.textContent = '';
+
+    for (i = 0; i < txt.length; i++) {
+      s = document.createElement('span');
+      s.className = 'lt';
+      s.setAttribute('aria-hidden', 'true');
+      s.style.setProperty('--c', COLORS[i % COLORS.length]);
+      s.style.setProperty('--lt-d', (-i * 0.3).toFixed(2) + 's');
+      s.textContent = txt.charAt(i);
+      h.appendChild(s);
+      spans.push(s);
+    }
+
+    function measure() {
+      for (var k = 0; k < spans.length; k++) {
+        offs[k] = spans[k].offsetLeft + spans[k].offsetWidth / 2;
+      }
+    }
+    measure();
+    window.addEventListener('resize', measure, { passive: true });
+    window.addEventListener('load', measure);
+
+    if (reduce || window.matchMedia('(pointer: coarse)').matches) { return; }
+
+    var raf = 0, lastEvt = null;
+
+    function apply() {
+      raf = 0;
+      var e = lastEvt;
+      if (!e) { return; }
+      var r = h.getBoundingClientRect();
+      if (!r.width) { return; }
+      /* 光标离标题上下太远时整体熄灯，免得滚到下面还挂着高亮 */
+      var near = e.clientY > r.top - 160 && e.clientY < r.bottom + 160;
+      var mx = e.clientX - r.left;
+      var reach = Math.max(110, r.width * 0.3);
+      for (var k = 0; k < spans.length; k++) {
+        var v = 0;
+        if (near) {
+          v = 1 - Math.abs(mx - offs[k]) / reach;
+          if (v < 0) { v = 0; }
+          v = v * v;           /* 平方一下，光斑收得更窄，像真的有一束光 */
+        }
+        spans[k].style.setProperty('--lit', v.toFixed(2));
+      }
+    }
 
     document.addEventListener('mousemove', function (e) {
-      var p = e.clientX / Math.max(1, window.innerWidth);
-      h.style.backgroundPosition = (25 + p * 50).toFixed(1) + '% 50%';
+      lastEvt = e;
+      if (!raf) { raf = requestAnimationFrame(apply); }
     }, { passive: true });
+
+    document.addEventListener('mouseleave', function () {
+      for (var k = 0; k < spans.length; k++) {
+        spans[k].style.setProperty('--lit', '0');
+      }
+    });
   })();
 
   /* ================================================================
@@ -1999,6 +2493,92 @@ footer{
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       requestAnimationFrame(draw);
     }
+  })();
+
+  /* ================================================================
+     十四、简历弹窗
+     详细内容在 HTML 里只写一份（卡片内的 .p-detail，屏幕上 display:none，
+     打印时才展开），这里 clone 进弹窗。以后改履历只改一处，不会两边打架。
+     ================================================================ */
+  (function profileModal() {
+    var modal = document.getElementById('pModal');
+    if (!modal) { return; }
+    var panel    = document.getElementById('pModalPanel');
+    var body     = document.getElementById('pModalBody');
+    var avEl     = document.getElementById('pModalAv');
+    var nmEl     = document.getElementById('pModalName');
+    var rlEl     = document.getElementById('pModalRole');
+    var closeBtn = document.getElementById('pModalClose');
+    var opener = null;
+
+    function pick(card, a, b) {
+      var el = card.querySelector(a) || (b ? card.querySelector(b) : null);
+      return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    }
+
+    function open(trigger) {
+      var who = trigger.getAttribute('data-modal') || 'a';
+      /* 首屏那两个 chip 本身没有详情，转去对应的完整卡片取内容 */
+      var card = trigger.querySelector('.p-detail')
+        ? trigger
+        : document.querySelector('.person[data-modal="' + who + '"]');
+      if (!card) { return; }
+      var det = card.querySelector('.p-detail');
+      if (!det) { return; }
+
+      panel.className = 'm-panel ' + who;
+      avEl.textContent = pick(card, '.p-av', '.av');
+      nmEl.textContent = pick(card, '.p-name', '.nm');
+      rlEl.textContent = pick(card, '.p-role', '.rl');
+      body.innerHTML   = det.innerHTML;
+
+      opener = trigger;
+      modal.classList.add('on');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('no-scroll');
+      window.setTimeout(function () { closeBtn.focus(); }, 80);
+    }
+
+    function close() {
+      modal.classList.remove('on');
+      modal.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('no-scroll');
+      if (opener) {
+        try { opener.focus({ preventScroll: true }); } catch (e) {}
+        opener = null;
+      }
+    }
+
+    [].slice.call(document.querySelectorAll('[data-modal]')).forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        /* 卡片里的邮箱链接不该顺手把弹窗带出来 */
+        if (e.target.closest && e.target.closest('a[href]')) { return; }
+        open(el);
+      });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          e.preventDefault();
+          open(el);
+        }
+      });
+    });
+
+    closeBtn.addEventListener('click', close);
+    modal.addEventListener('click', function (e) {
+      if (e.target.hasAttribute && e.target.hasAttribute('data-close')) { close(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal.classList.contains('on')) { close(); }
+    });
+    /* 面板内 Tab 循环，别让焦点跑到背后的页面上 */
+    modal.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab') { return; }
+      var f = panel.querySelectorAll('a[href], button, [tabindex]:not([tabindex="-1"])');
+      if (!f.length) { return; }
+      var first = f[0], lastEl = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); lastEl.focus(); }
+      else if (!e.shiftKey && document.activeElement === lastEl) { e.preventDefault(); first.focus(); }
+    });
   })();
 
 })();
